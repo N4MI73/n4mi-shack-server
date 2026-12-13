@@ -203,6 +203,10 @@ def load_rating_model(path: str) -> dict:
             problems.append(f"geomagnetic.{key} missing")
     if not isinstance(tod.get("dawn_dusk_half_width_hours"), (int, float)):
         problems.append("time_of_day.dawn_dusk_half_width_hours missing")
+    floor = m.get("sfi_floor")
+    if (not isinstance(floor, (int, float)) or isinstance(floor, bool)
+            or not math.isfinite(floor) or floor <= 0):
+        problems.append("sfi_floor: need a number above 0")
     if problems:
         raise ValueError(f"Invalid rating model {path}: " + "; ".join(problems))
     return m
@@ -213,6 +217,30 @@ RATING_MODEL_PATH = os.environ.get(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "rating_model.json"))
 RATING_MODEL = load_rating_model(RATING_MODEL_PATH)
 MODEL_VERSION = RATING_MODEL["model_version"]
+SFI_FLOOR = RATING_MODEL["sfi_floor"]
+
+
+def usable_sfi(sfi):
+    """The SFI if it is a real number at or above the model's sfi_floor,
+    otherwise None (HSA-035, 2026-12-13). HamQSL once sent SFI 0 for ~3 hours
+    (2026-11-19/20) and PropMon rated on it: ten POOR bands that looked real.
+    None makes the bands unrated, exactly like the NOAA fallback."""
+    if isinstance(sfi, bool) or not isinstance(sfi, (int, float)):
+        return None
+    if not math.isfinite(sfi) or sfi < SFI_FLOOR:
+        return None
+    return sfi
+
+
+# v1 alert sent whenever the band ratings are unavailable (NOAA fallback or
+# an unusable SFI). The ESP32 instrument shows it on its banner and Alerts
+# screen; without it the device showed ten red bands and "ALL CLEAR"
+# (agreed with the Desktop Instrument Series 2026-12-13). v1 only.
+PROPAGATION_UNAVAILABLE_ALERT = {
+    "category": "propagation",
+    "level": "CAUTION",
+    "message": "Propagation data unavailable",
+}
 
 # Names kept from before the model file, so the rest of the code is unchanged.
 CIVIL_TWILIGHT_BANDS = set(RATING_MODEL["time_of_day"]["civil_twilight_bands"])
@@ -464,7 +492,7 @@ def build_bands_and_summary(solar: dict, kp_history=None, now_utc=None):
     statusRow grouping (e.g. "GOOD: 20m 17m") rather than picking one
     arbitrary 'best' band -- the dashboard itself never reduces this to a
     single band, so neither does PropMon."""
-    sfi = solar.get("sfi")
+    sfi = usable_sfi(solar.get("sfi"))
     k_index = solar.get("k_index")
     now_utc = now_utc or datetime.now(timezone.utc)
 
@@ -524,6 +552,13 @@ def solar_fetch_loop():
         try:
             solar = fetch_hamqsl()
             log.info("HamQSL fetch OK: SFI=%s K=%s", solar.get("sfi"), solar.get("k_index"))
+            if usable_sfi(solar.get("sfi")) is None:
+                # HSA-035: bad SFI -> ratings unavailable. The value is not
+                # passed on (v1/v2 sfi null); source stays "hamqsl" because
+                # the other HamQSL values are still real.
+                log.warning("HamQSL SFI %r is missing or below %s -- ratings unavailable",
+                            solar.get("sfi"), SFI_FLOOR)
+                solar["sfi"] = None
         except Exception as e:
             log.warning("HamQSL fetch failed (%s), trying NOAA fallback", e)
             try:
@@ -550,6 +585,10 @@ def solar_fetch_loop():
                     "source": "hamqsl" if solar.get("hamqsl_updated") is not None else "noaa",
                     "bands": bands,
                     "summary": summary,
+                    # False on the NOAA fallback and when the SFI is unusable
+                    # (HSA-035); the same test build_bands_and_summary uses.
+                    "ratings_available": (usable_sfi(solar.get("sfi")) is not None
+                                          and solar.get("k_index") is not None),
                 }
         # else: leave _cache["solar"] untouched -- last known-good data
         # (with its original timestamp) keeps being served.
@@ -798,10 +837,22 @@ def propagation_endpoint():
             "xray": solar.get("xray"),
             "solar_wind": solar.get("solar_wind"),
             "bands": solar.get("bands", []),
-            "alerts": _cache["alerts"],
+            "alerts": _v1_alerts(_cache["alerts"], solar.get("ratings_available", False)),
             "tower_status": _cache["tower_status"],
         }
     return jsonify(payload)
+
+
+def _v1_alerts(alerts, ratings_available):
+    """v1 alert list. When the ratings are unavailable, the propagation alert
+    goes first (the ESP32 keeps only the first 4) and the tower "No active
+    alerts" placeholder (level NONE) is left out, so the device doesn't count
+    it as one more alert; real tower alerts stay. Never empty. tower_status
+    is not changed -- it describes the tower only (agreed with the Desktop
+    Instrument Series 2026-12-13)."""
+    if ratings_available:
+        return list(alerts)
+    return [dict(PROPAGATION_UNAVAILABLE_ALERT)] + [a for a in alerts if a.get("level") != "NONE"]
 
 
 def _iso(dt):
@@ -854,6 +905,11 @@ def conditions_v2():
         # copy of the model elsewhere (Ham Ops Console Field Mode) can tell
         # when it is out of date.
         "model_version": MODEL_VERSION,
+        # Added 2026-12-13 (HSA-035), always present: False when the band
+        # ratings can't be trusted (NOAA fallback, or an SFI that is missing
+        # or below the model's sfi_floor). Then all bands read "poor" with
+        # tod null and summary "Data unavailable"; show "ratings unavailable".
+        "ratings_available": bool(solar.get("ratings_available", False)),
         "source": solar.get("source"),
         "summary": solar.get("summary", "Unknown"),
         "solar": {

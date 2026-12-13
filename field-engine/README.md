@@ -26,7 +26,10 @@ field it runs this engine instead, so the time of day follows the sun where the 
 - **Geomagnetic penalty** from the current K (rounded); held at no better than the recovery cap
   for 12 hours after any 3-hour Kp ≥ 5 (needs recent Kp history — pass `[]` if none).
 - **Missing SFI or K → `available: false`, no ratings.** Never show ten "poor" bands for
-  missing data.
+  missing data. **Since model `2026-12-13-v3.1` the same applies to an SFI that is not a number
+  or is below the model's `sfi_floor` (50)** — bad data, as when HamQSL sent SFI 0 on
+  2026-11-19/20. This is a logic change, not only numbers: take `field_engine.py` too, and run
+  the tests (`unavailable` vectors).
 - **Scale meaning (Dan, 2026-11-07/14):** GOOD = DX on SSB; FAIR = DX on FT8 only, or North
   America only on SSB; POOR = North America only or nothing, even on FT8. A good line to show
   with FAIR: "DX is often workable on FT8 even when SSB is quiet or North America only."
@@ -98,4 +101,4 @@ it never changes `model_version`. Bands, in order: 160, 80, 40, 20, 15, 10, 6 m.
 
 - Storm/tower alerts (PropMon's Tempest/NWS logic) — home-station specific.
 
-_Model in this folder: `2026-11-17-v3`; Field Day scale `2026-11-17-fd1`._
+_Model in this folder: `2026-12-13-v3.1`; Field Day scale `2026-11-17-fd1`._
