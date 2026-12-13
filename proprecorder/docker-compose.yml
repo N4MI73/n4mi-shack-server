@@ -8,6 +8,7 @@
 #   Compose path:         proprecorder/docker-compose.yml
 #   Environment variables (optional, Portainer only):
 #     PSKR_APPCONTACT = <an email PSKReporter's operator can reach you at>
+#     FEED_GRIDS      = grid squares for the live feed (default below)
 #
 # Every 15 minutes it records PropMon's band ratings, HamQSL's global ratings
 # and what PSKReporter receivers in grid EM83 actually heard, and keeps Dan's
@@ -22,7 +23,8 @@
 #
 # Outbound: PropMon on the NAS (http://192.168.6.29:8076), hamqsl.com and
 # retrieve.pskreporter.info (one query per 15 minutes; PSKReporter asks for no
-# more than one every 5).
+# more than one every 5), and since 2026-12-13 one long-lived connection to
+# mqtt.pskreporter.info:1884 (MQTT over TLS, read-only live feed; HSA-039).
 #
 # Removal when the comparison is done: delete the stack, then the
 # /srv/docker/proprecorder folder (export the CSV first if wanted).
@@ -41,5 +43,6 @@ services:
       - GRID=EM83
       - MYCALL=N4MI
       - PSKR_APPCONTACT=${PSKR_APPCONTACT}
+      - FEED_GRIDS=${FEED_GRIDS:-EM83,EM73,EM84,EM93,EM92}
     volumes:
       - /srv/docker/proprecorder/data:/data

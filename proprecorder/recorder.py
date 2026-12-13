@@ -30,6 +30,12 @@ Design notes:
     makes one every 15. Set PSKR_APPCONTACT (an email) so its operator can
     reach you if he needs to -- optional, left blank by default.
   - LAN only, no login, like the other shack apps.
+  - Since 2026-12-13 (HSA-039) a second, wider sample: a live PSKReporter
+    feed (MQTT) for receivers in EM83 and nearby grid squares (FEED_GRIDS),
+    stored per grid in grid_band_slots with each slot's feed coverage in
+    feed_slots -- see feed.py. The EM83 query above is unchanged. The feed
+    needs paho-mqtt (installed in the image); without it the recorder runs
+    as before and logs that the feed is off.
 """
 
 import csv
@@ -59,6 +65,12 @@ MYCALL = os.environ.get("MYCALL", "N4MI").upper()
 DX_KM = int(os.environ.get("DX_KM", "4000"))
 PSKR_APPCONTACT = os.environ.get("PSKR_APPCONTACT", "").strip()
 PSKR_RPTLIMIT = int(os.environ.get("PSKR_RPTLIMIT", "10000"))
+FEED_ON = os.environ.get("FEED", "on").strip().lower() not in ("off", "0", "no", "false")
+FEED_GRIDS = [g.strip().upper() for g in os.environ.get("FEED_GRIDS", "EM83,EM73,EM84,EM93,EM92").split(",")
+              if len(g.strip()) == 4]
+MQTT_HOST = os.environ.get("MQTT_HOST", "mqtt.pskreporter.info")
+MQTT_PORT = int(os.environ.get("MQTT_PORT", "1884"))       # 1884 = MQTT over TLS
+MQTT_TLS = os.environ.get("MQTT_TLS", "on").strip().lower() not in ("off", "0", "no", "false")
 INTERVAL_MIN = 15
 SETTLE_SEC = 60          # wait after each quarter hour so late reports arrive
 HTTP_TIMEOUT = 30
@@ -114,6 +126,22 @@ CREATE TABLE IF NOT EXISTS band_slots (
     own_dx INTEGER,                 -- ... at DX_KM or more (at the time recorded)
     own_maxkm INTEGER,
     PRIMARY KEY (ts, band)
+);
+CREATE TABLE IF NOT EXISTS feed_slots (
+    ts TEXT PRIMARY KEY,            -- end of the 15-min window, UTC ISO
+    coverage REAL,                  -- share of the slot's spot window the live feed was up (0-1)
+    spots INTEGER,                  -- spots counted for the feed grids
+    grids TEXT,                     -- grid squares collected, comma-separated
+    error TEXT
+);
+CREATE TABLE IF NOT EXISTS grid_band_slots (
+    ts TEXT, grid TEXT, band TEXT,
+    receivers INTEGER,              -- distinct receivers in this grid reporting this band
+    senders INTEGER,                -- unique senders they heard
+    d0 INTEGER, d1 INTEGER, d2 INTEGER, d3 INTEGER, d4 INTEGER,
+    maxkm INTEGER,
+    cw INTEGER,                     -- unique senders heard on CW
+    PRIMARY KEY (ts, grid, band)
 );
 CREATE TABLE IF NOT EXISTS sweeps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -394,6 +422,79 @@ def recorder_loop():
 
 
 # ---------------------------------------------------------------------------
+# Live feed (HSA-039): write finished 15-minute slots
+# ---------------------------------------------------------------------------
+
+FEED = None
+
+
+def write_feed_slot(feed, start, now=None):
+    rows, spots, cov = feed.take(start, now)
+    ts = iso(datetime.fromtimestamp(start + INTERVAL_MIN * 60, timezone.utc))
+    with _db_lock, db() as conn:
+        conn.execute("INSERT OR REPLACE INTO feed_slots (ts, coverage, spots, grids, error) VALUES (?,?,?,?,?)",
+                     (ts, cov, spots, ",".join(feed.grids), None if cov >= 1 else feed.last_error))
+        if cov > 0:
+            # Every grid and band gets a row (zero = nothing reported), so a
+            # quiet band can be told apart from a slot the feed missed.
+            for grid in feed.grids:
+                for band in BAND_NAMES:
+                    a = rows.get(grid, {}).get(band)
+                    bins = a["bins"] if a else [0] * (len(DIST_BINS) + 1)
+                    conn.execute(
+                        "INSERT OR REPLACE INTO grid_band_slots (ts, grid, band, receivers, senders, "
+                        "d0, d1, d2, d3, d4, maxkm, cw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (ts, grid, band, a["receivers"] if a else 0, a["senders"] if a else 0,
+                         *bins, a["maxkm"] if a else 0, a["cw"] if a else 0))
+    return ts, spots, cov
+
+
+def feed_flush_loop(feed):
+    """Every minute, write the slots whose spot window has closed. Starts with
+    the first slot that begins after startup (earlier ones are incomplete)."""
+    interval = INTERVAL_MIN * 60
+    next_start = int(time.time()) // interval * interval + interval
+    while True:
+        time.sleep(60)
+        try:
+            last = feed.last_ready()
+            while next_start <= last:
+                try:
+                    ts, spots, cov = write_feed_slot(feed, next_start)
+                    log.info("Live feed %s: %d spots, coverage %.0f%%", ts, spots, cov * 100)
+                except Exception:
+                    # The slot's spots were already taken from memory, so a retry
+                    # would store zeros that look like a quiet band. Skip it: a
+                    # missing slot reads as "unknown", not as "nothing heard".
+                    log.exception("Live feed: could not write the slot starting %s; skipped", next_start)
+                next_start += interval
+            feed.discard_before(next_start)
+        except Exception:
+            log.exception("Live feed flush failed")
+
+
+def start_feed():
+    global FEED
+    if not FEED_ON or not FEED_GRIDS:
+        log.info("Live feed off")
+        return
+    try:
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        if here not in sys.path:
+            sys.path.insert(0, here)   # feed.py sits next to this file
+        from feed import GridFeed
+        FEED = GridFeed(FEED_GRIDS, band_of, grid_to_latlon, km_between, dist_bin, len(DIST_BINS) + 1,
+                        interval_sec=INTERVAL_MIN * 60, host=MQTT_HOST, port=MQTT_PORT, tls=MQTT_TLS)
+        FEED.start()
+    except Exception as e:   # missing paho, TLS setup, anything: the recorder keeps running
+        FEED = None
+        log.warning("Live feed off: %s", e)
+        return
+    threading.Thread(target=feed_flush_loop, args=(FEED,), daemon=True).start()
+
+
+# ---------------------------------------------------------------------------
 # Web
 # ---------------------------------------------------------------------------
 
@@ -408,7 +509,10 @@ def query_data(days):
         slots = [dict(r) for r in conn.execute("SELECT * FROM slots WHERE ts >= ? ORDER BY ts", (since,))]
         bands = [dict(r) for r in conn.execute("SELECT * FROM band_slots WHERE ts >= ? ORDER BY ts", (since,))]
         sweeps = [dict(r) for r in conn.execute("SELECT * FROM sweeps WHERE ts >= ? ORDER BY ts", (since,))]
-    return {"slots": slots, "bands": bands, "sweeps": sweeps,
+        last_feed = conn.execute("SELECT * FROM feed_slots ORDER BY ts DESC LIMIT 1").fetchone()
+    feed = dict(FEED.status()) if FEED else {"grids": [], "connected": False, "error": "off"}
+    feed["last_slot"] = dict(last_feed) if last_feed else None
+    return {"slots": slots, "bands": bands, "sweeps": sweeps, "feed": feed,
             "settings": {"grid": GRID, "mycall": MYCALL, "dx_km": DX_KM,
                          "dist_bins": DIST_BINS, "band_names": BAND_NAMES}}
 
@@ -425,6 +529,17 @@ def export_csv():
         w.writerow([])
         rows = conn.execute("SELECT * FROM sweeps ORDER BY ts")
         w.writerow(["sweeps"] + [d[0] for d in rows.description])
+        w.writerows([[""] + list(r) for r in rows])
+        # Live feed (HSA-039): per grid square, with the slot's feed coverage.
+        w.writerow([])
+        rows = conn.execute(
+            "SELECT g.*, f.coverage, f.spots AS feed_spots FROM grid_band_slots g "
+            "JOIN feed_slots f ON f.ts = g.ts ORDER BY g.ts, g.grid, g.band")
+        w.writerow(["grid_slots"] + [d[0] for d in rows.description])
+        w.writerows([[""] + list(r) for r in rows])
+        rows = conn.execute("SELECT * FROM feed_slots ORDER BY ts")
+        w.writerow([])
+        w.writerow(["feed_slots"] + [d[0] for d in rows.description])
         w.writerows([[""] + list(r) for r in rows])
     return buf.getvalue()
 
@@ -529,6 +644,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     init_db()
     threading.Thread(target=recorder_loop, daemon=True).start()
+    start_feed()
     server = ThreadingHTTPServer(("", PORT), Handler)
     log.info("Propagation Recorder on port %d; PropMon %s; grid %s; DX >= %d km",
              PORT, PROPMON_URL, GRID, DX_KM)

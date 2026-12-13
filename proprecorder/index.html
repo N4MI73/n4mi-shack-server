@@ -152,8 +152,16 @@ function renderStatus() {
   let t = `Last slot ${fmtLocal(last.ts)} · SFI ${last.sfi ?? '?'} · K ${last.k_index ?? '?'} · ${last.pskr_reports ?? '—'} reports`;
   if (last.pskr_truncated) t += ' (limit reached)';
   if (errs.length) t += ' · ' + errs.join(' · ');
+  const f = DATA.feed;
+  let feedDown = false;
+  if (f && f.grids && f.grids.length) {
+    const ls = f.last_slot;
+    t += ` · Live feed (${f.grids.join(', ')}): ${f.connected ? 'connected' : 'not connected' + (f.error ? ' (' + f.error + ')' : '')}`;
+    if (ls) t += `, last slot ${Math.round((ls.coverage ?? 0) * 100)}% coverage, ${ls.spots ?? 0} spots`;
+    feedDown = !f.connected;
+  }
   st.textContent = t;
-  st.className = 'status ' + (errs.length ? 'err' : 'muted');
+  st.className = 'status ' + (errs.length || feedDown ? 'err' : 'muted');
 }
 
 function renderChart() {

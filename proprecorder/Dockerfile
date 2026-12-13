@@ -1,13 +1,16 @@
 # Propagation Recorder -- Dockerfile
 # Built on GitHub by .github/workflows/build-images.yml and published to
 # ghcr.io; Portainer on n4misrv only pulls the finished image.
-# Standard library only -- no pip install needed.
+# Standard library only, except paho-mqtt for the live PSKReporter feed
+# (feed.py, HSA-039, 2026-12-13). Without it the recorder runs, feed off.
 
 FROM python:3.13-slim
 
 WORKDIR /app
 
-COPY recorder.py index.html ./
+RUN pip install --no-cache-dir paho-mqtt==2.2.0
+
+COPY recorder.py feed.py index.html ./
 
 ENV PYTHONUNBUFFERED=1
 
