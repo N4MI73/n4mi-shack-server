@@ -851,7 +851,9 @@ def _v1_alerts(alerts, ratings_available):
     is not changed -- it describes the tower only (agreed with the Desktop
     Instrument Series 2026-12-13)."""
     if ratings_available:
-        return list(alerts)
+        # Never empty (ESP32 contract): right after startup the solar data can
+        # arrive before the first tower fetch has filled the list.
+        return list(alerts) or [{"category": "tower", "level": "NONE", "message": "No active alerts"}]
     return [dict(PROPAGATION_UNAVAILABLE_ALERT)] + [a for a in alerts if a.get("level") != "NONE"]
 
 
