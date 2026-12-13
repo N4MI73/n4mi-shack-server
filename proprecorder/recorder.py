@@ -459,8 +459,14 @@ def feed_flush_loop(feed):
         try:
             last = feed.last_ready()
             while next_start <= last:
-                ts, spots, cov = write_feed_slot(feed, next_start)
-                log.info("Live feed %s: %d spots, coverage %.0f%%", ts, spots, cov * 100)
+                try:
+                    ts, spots, cov = write_feed_slot(feed, next_start)
+                    log.info("Live feed %s: %d spots, coverage %.0f%%", ts, spots, cov * 100)
+                except Exception:
+                    # The slot's spots were already taken from memory, so a retry
+                    # would store zeros that look like a quiet band. Skip it: a
+                    # missing slot reads as "unknown", not as "nothing heard".
+                    log.exception("Live feed: could not write the slot starting %s; skipped", next_start)
                 next_start += interval
             feed.discard_before(next_start)
         except Exception:
@@ -481,7 +487,7 @@ def start_feed():
         FEED = GridFeed(FEED_GRIDS, band_of, grid_to_latlon, km_between, dist_bin, len(DIST_BINS) + 1,
                         interval_sec=INTERVAL_MIN * 60, host=MQTT_HOST, port=MQTT_PORT, tls=MQTT_TLS)
         FEED.start()
-    except ImportError as e:
+    except Exception as e:   # missing paho, TLS setup, anything: the recorder keeps running
         FEED = None
         log.warning("Live feed off: %s", e)
         return
