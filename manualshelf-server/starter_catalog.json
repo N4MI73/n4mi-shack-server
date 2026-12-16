@@ -6,7 +6,7 @@
 "Configuring Icom HF Radios with USB for Digital Operation.pdf": {"title": "Configuring Icom HF Radios with USB for Digital Operation", "make": "Icom", "model": "", "category": "Transceiver", "tags": "digital, USB, setup"},
 "Eng_Manual_ERC_Mini.pdf": {"title": "ERC Mini Rotator Controller Manual", "make": "", "model": "ERC Mini", "category": "Rotator", "tags": "rotator interface"},
 "expert-1-5k-taurus-rev-1-2-en.pdf": {"title": "Expert 1.5K-FA Taurus User Manual (rev 1.2)", "make": "SPE", "model": "Expert 1.5K-FA", "category": "Amplifier", "tags": ""},
-"Handbook_VIC_TGIF_7_.pdf": {"title": "Handbook VIC TGIF 7", "make": "", "model": "", "category": "", "tags": ""},
+"Handbook_VIC_TGIF_7_.pdf": {"title": "TGIFSPOT Hotspot Handbook", "make": "TGIFSPOT", "model": "3.5-inch Nextion", "category": "Hotspot", "tags": "MMDVM, DMR, NXDN, D-STAR, P25, Fusion"},
 "IC-7110_ENG_Advanced_0.pdf": {"title": "IC-7110 Advanced Manual", "make": "Icom", "model": "IC-7110", "category": "Transceiver", "tags": "advanced"},
 "IC-7110_ENG_Basic_0a.pdf": {"title": "IC-7110 Basic Manual", "make": "Icom", "model": "IC-7110", "category": "Transceiver", "tags": "basic"},
 "IC-7110_ENG_Guide_0.pdf": {"title": "IC-7110 Guide", "make": "Icom", "model": "IC-7110", "category": "Transceiver", "tags": ""},
