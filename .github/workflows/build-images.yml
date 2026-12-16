@@ -13,6 +13,7 @@
 #   ghcr.io/n4mi73/propdashboard
 #   ghcr.io/n4mi73/propmon        (deployed on the NAS, not n4misrv)
 #   ghcr.io/n4mi73/proprecorder   (temporary propagation comparison, n4misrv)
+#   ghcr.io/n4mi73/manualshelf-server   (deployed on the NAS, next to the manuals)
 
 name: Build images
 
@@ -24,6 +25,7 @@ on:
       - "dashboard/**"
       - "propmon/**"
       - "proprecorder/**"
+      - "manualshelf-server/**"
       - ".github/workflows/build-images.yml"
   workflow_dispatch:
 
@@ -46,6 +48,8 @@ jobs:
             image: propmon
           - folder: proprecorder
             image: proprecorder
+          - folder: manualshelf-server
+            image: manualshelf-server
     steps:
       - uses: actions/checkout@v4
 

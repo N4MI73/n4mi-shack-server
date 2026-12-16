@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.db*
+README.md
+docker-compose.yml
+pdfjs/
