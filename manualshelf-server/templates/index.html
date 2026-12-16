@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ManualShelf Server</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<script src="/static/theme.js?v={{ version }}"></script>
+<link rel="stylesheet" href="/static/style.css?v={{ version }}">
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="/"><img src="/static/icon.svg" alt="" width="30" height="30"><span>ManualShelf <em>Server</em></span></a>
+  <input id="search" type="search" placeholder="Search manuals and the text inside them" aria-label="Search manuals" autocomplete="off" enterkeyhint="search">
+  <div class="actions">
+    <button id="scan" class="btn" title="Look for new or changed files now">Scan now</button>
+    <button id="theme" class="btn" aria-label="Switch between dark and light">Light</button>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="side" aria-label="Filters">
+    <h2>Library</h2>
+    <div id="views" class="links"></div>
+    <h2>Categories</h2>
+    <div id="categories" class="links"></div>
+    <h2>Tags</h2>
+    <div id="tags" class="tags"></div>
+  </nav>
+
+  <main>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div class="bar">
+      <select id="make" aria-label="Make"></select>
+      <select id="sort" aria-label="Sort by">
+        <option value="title">Title A–Z</option>
+        <option value="recent">Recently opened</option>
+        <option value="opens">Most opened</option>
+        <option value="added">Newest first</option>
+      </select>
+      <span id="count" class="count" aria-live="polite"></span>
+      <button id="layout" class="btn">List</button>
+    </div>
+    <div id="results"></div>
+  </main>
+</div>
+
+<dialog id="editor" aria-labelledby="editTitle">
+  <form id="editForm" method="dialog">
+    <h3 id="editTitle">Edit details</h3>
+    <p id="editFile" class="file"></p>
+    <label>Title<input name="title" required maxlength="200"></label>
+    <div class="pair">
+      <label>Make<input name="make" list="makeList" maxlength="100"></label>
+      <label>Model<input name="model" maxlength="100"></label>
+    </div>
+    <label>Category<input name="category" list="categoryList" maxlength="100"></label>
+    <label>Tags, separated by commas<input name="tags" maxlength="500"></label>
+    <label>Description<textarea name="description" rows="3" maxlength="2000"></textarea></label>
+    <datalist id="makeList"></datalist><datalist id="categoryList"></datalist>
+    <div class="buttons">
+      <a id="download" class="btn">Download PDF</a>
+      <span class="grow"></span>
+      <button type="button" id="cancel" class="btn">Cancel</button>
+      <button type="submit" class="btn primary">Save changes</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="/static/app.js?v={{ version }}" defer></script>
+</body>
+</html>

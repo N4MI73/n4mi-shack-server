@@ -15,6 +15,7 @@ work as they are.
 | Propagation Dashboard | `dashboard/` | 8073 | HF + 6m band conditions, solar data, NOAA space-weather scales, storm/lightning and radio-blackout alerts, active DXpeditions. Displays PropMon's ratings and data (since 2026-11-07); rates nothing itself (Python standard library only) |
 | PropMon | `propmon/` | 8076 | The propagation and tower-alert engine: JSON for the dashboard, the ESP32 desk instrument, DX Monitor and the Ham Ops Console; runs on the NAS (Flask). See `propmon/README.md` |
 | Propagation Recorder | `proprecorder/` | 8088 | **Temporary** (from 2026-11-07): every 15 min records PropMon's and HamQSL's band ratings next to what PSKReporter receivers in EM83 actually heard, plus manual band sweeps, on one chart. For tuning PropMon; to be removed afterwards (Python standard library only) |
+| ManualShelf Server | `manualshelf-server/` | 8075 | Browse, search and read the shack's PDF manuals from any computer, tablet or phone; runs on the NAS, where the manuals are (Flask + SQLite + PDF.js). See `manualshelf-server/README.md` |
 
 ## Deploying (Portainer)
 
@@ -26,6 +27,7 @@ touches an app folder runs the **Build images** workflow
 - `ghcr.io/n4mi73/propdashboard`
 - `ghcr.io/n4mi73/propmon`
 - `ghcr.io/n4mi73/proprecorder`
+- `ghcr.io/n4mi73/manualshelf-server`
 
 Each image is tagged `latest` plus the short commit SHA, for rollback.
 Portainer then only pulls finished images. This is deliberate: Portainer can't
