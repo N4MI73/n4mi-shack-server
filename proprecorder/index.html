@@ -8,9 +8,10 @@
 <style>
   :root {
     --bg: #090d12; --panel: #0d1520; --border: #1a2d45; --accent: #00d4ff;
-    --text: #c8dce8; --muted: #4a6a80; --good: #39ff14; --fair: #ffd700; --poor: #ff4444;
+    --text: #c8dce8; --muted: #7d9bb0; --good: #39ff14; --fair: #ffd700; --poor: #ff4444;
     --night: #05080c; --nomon: #5a3a6a; --bar: #00d4ff; --barlo: #1f3a52; --own: #f472b6;
   }
+  html { color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 Inter, system-ui, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
@@ -34,24 +35,63 @@
   th, td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
   th { color: var(--muted); font-weight: 500; }
   .table-wrap { overflow-x: auto; }
-  .sweep-grid { display: grid; grid-template-columns: 48px repeat(3, minmax(64px, auto)) 1fr; gap: 6px 8px; align-items: center; margin: 10px 0; }
-  .sweep-grid label.opt { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 13px; }
-  .sweep-grid input[type=text] { width: 100%; min-width: 80px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .good { color: var(--good); } .fair { color: var(--fair); } .poor { color: var(--poor); }
   .match { color: var(--good); } .miss { color: var(--poor); }
-  @media (max-width: 600px) { .sweep-grid { grid-template-columns: 40px repeat(3, auto); } .sweep-grid .region { grid-column: 2 / -1; } }
+  nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--border); }
+  nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 10px 14px; min-height: 44px; font: 600 13px Inter, sans-serif; color: var(--muted); }
+  nav button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .panel { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .note { font-size: 12px; margin: 6px 0 0; color: var(--muted); }
+  /* Sweeps tab: sized for tapping at the radio */
+  .sug { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .sug > div { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .sug .now { border-color: var(--accent); }
+  .sug .done { opacity: .6; }
+  .sug .when { font-size: 13px; color: var(--accent); }
+  .sug button { margin-top: auto; align-self: flex-start; }
+  #form select, #form input[type=text], #form input[type=datetime-local], #form button, .sug button { min-height: 40px; }
+  .band { border-top: 1px solid var(--border); padding: 10px 0; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; }
+  .band > .mono { font-size: 17px; padding-top: 9px; }
+  .band .body { display: flex; flex-direction: column; gap: 8px; }
+  .line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .seg { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .seg > span { color: var(--muted); font-size: 12px; margin-right: 2px; }
+  .seg button, .chip { min-height: 40px; min-width: 44px; padding: 5px 10px; }
+  .seg button small { display: block; font-size: 10px; color: var(--muted); }
+  button[aria-pressed=true] { background: #0f3347; border-color: var(--accent); color: #fff; }
+  .chip.worked { background: #14401a; border-color: var(--good); color: #fff; }
+  .result { font-weight: 600; min-width: 70px; }
+  details summary { cursor: pointer; padding: 8px 0; color: var(--accent); }
+  .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+  .grp > b { font-weight: 500; font-size: 12px; color: var(--muted); width: 100%; }
+  .band input[type=text] { flex: 1 1 200px; min-width: 0; }
+  .save { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0; border-top: 1px solid var(--border); }
+  td.wrap { white-space: normal; min-width: 260px; }
+  .tall { max-height: 520px; overflow: auto; }
 </style>
 </head>
 <body>
 <header>
   <h1>PROPAGATION RECORDER · <span id="grid">EM83</span></h1>
-  <label>Show <select id="days"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
-  <label>DX = <select id="dxkm"><option value="2000">2,000 km+</option><option value="4000" selected>4,000 km+</option><option value="8000">8,000 km+</option></select></label>
-  <a href="/api/export.csv">Export CSV</a>
+  <label id="days-l">Show <select id="days"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
+  <label id="dxkm-l">DX = <select id="dxkm"><option value="2000">2,000 km+</option><option value="4000" selected>4,000 km+</option><option value="8000">8,000 km+</option></select></label>
   <span id="status" class="status muted"></span>
 </header>
+<nav role="tablist" aria-label="Recorder pages">
+  <button role="tab" id="tab-now" data-tab="now" aria-controls="panel-now">Now</button>
+  <button role="tab" id="tab-sweeps" data-tab="sweeps" aria-controls="panel-sweeps">Sweeps</button>
+  <button role="tab" id="tab-accuracy" data-tab="accuracy" aria-controls="panel-accuracy">Accuracy</button>
+  <button role="tab" id="tab-station" data-tab="station" aria-controls="panel-station">Station and data</button>
+</nav>
 <main>
+ <div class="panel" id="panel-now" role="tabpanel" aria-labelledby="tab-now" hidden>
+  <section>
+    <h2>SOURCES</h2>
+    <div id="sources" class="status"></div>
+  </section>
   <section>
     <h2>BANDS — PROPMON RATING vs WHAT WAS HEARD</h2>
     <div class="legend">
@@ -70,39 +110,80 @@
     <p class="muted" style="font-size:12px;margin:6px 0 0">Bars are unique stations heard by PSKReporter receivers in the grid in each 15-minute slot (mostly FT8), scaled per band. A gap means no data, not a dead band. Busy weekends and contests raise the counts, so compare a band with itself across days.</p>
   </section>
 
+ </div>
+
+ <div class="panel" id="panel-sweeps" role="tabpanel" aria-labelledby="tab-sweeps" hidden>
   <section>
+    <h2>SUGGESTED SWEEPS</h2>
+    <div class="sug" id="suggestions"></div>
+  </section>
+  <section id="form">
     <h2>LOG A BAND SWEEP</h2>
     <div class="row">
+      <span class="seg" id="sw-mode"><button type="button" data-v="FT8">FT8</button><button type="button" data-v="SSB">SSB</button></span>
       <label>Time <input type="datetime-local" id="sw-time"></label>
-      <button id="sw-now">Now</button>
-      <label>Mode <select id="sw-mode"><option>SSB</option><option>FT8</option></select></label>
-      <label>Antenna <input type="text" id="sw-ant" value="EFHW" size="8"></label>
+      <button type="button" id="sw-now">Now</button>
+      <label>Antenna <input type="text" id="sw-ant" size="10" maxlength="30" list="ants"></label>
+      <datalist id="ants"><option>EFHW</option><option>Hexbeam</option></datalist>
+      <span id="sw-sug" hidden></span>
     </div>
-    <div class="sweep-grid" id="sweep-grid"></div>
-    <div class="row"><button class="primary" id="sw-save">Save sweep</button><span id="sw-msg" class="status"></span></div>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">Fill only the bands you checked. SSB and FT8 only (CW falls between them). 30m is skipped for SSB (no phone there). Time is your computer's local time; it is stored in UTC.</p>
+    <p class="note" id="sw-help"></p>
+    <div id="sweep-bands"></div>
+    <div class="row save"><button type="button" class="primary" id="sw-save">Save sweep</button><span id="sw-msg" class="status" role="status"></span></div>
   </section>
+  <section>
+    <h2>YOUR SWEEPS vs PROPMON — LAST 30 DAYS</h2>
+    <div class="table-wrap tall" tabindex="0" aria-label="Recent sweeps"><table id="sweeps"></table></div>
+    <p class="note">Scale: GOOD = DX on SSB · FAIR = DX on FT8 only, or NA only on SSB · POOR = NA only or nothing even on FT8. A single sweep can allow two ratings (FT8 DX = good or fair). PropMon's rating is from the recorded slot nearest the sweep, within 15 minutes. "Skipped" = SSB not checked because FT8 showed nothing; counted as POOR.</p>
+  </section>
+ </div>
 
+ <div class="panel" id="panel-accuracy" role="tabpanel" aria-labelledby="tab-accuracy" hidden>
   <section>
     <h2>HOW WELL DOES EACH RATING MATCH?</h2>
     <div class="table-wrap"><table id="summary"></table></div>
     <p class="muted" style="font-size:12px;margin:6px 0 0">Median DX stations heard per 15-minute slot, by PropMon's rating at the time, and the share of slots with at least one DX station. Slots with no receiver in the grid on that band are left out. If "good" and "fair" look the same for a band, its thresholds are worth a look.</p>
   </section>
 
+ </div>
+
+ <div class="panel" id="panel-station" role="tabpanel" aria-labelledby="tab-station" hidden>
   <section>
-    <h2>YOUR SWEEPS vs PROPMON</h2>
-    <div class="table-wrap"><table id="sweeps"></table></div>
-    <p class="muted" style="font-size:12px;margin:6px 0 0">Scale (decided 2026-11-07): GOOD = DX on SSB · FAIR = DX on FT8 only, or NA only on SSB · POOR = NA only or nothing even on FT8. A single sweep can allow two ratings (e.g. FT8 DX = good or fair). PropMon's rating is taken from the recorded slot nearest the sweep (within 15 minutes).</p>
+    <h2>STATION LOG</h2>
+    <div class="row" id="log-form">
+      <label>From <input type="datetime-local" id="log-time"></label>
+      <label>Type <select id="log-kind"></select></label>
+      <input type="text" id="log-note" maxlength="300" size="40" placeholder="e.g. Hexbeam up; used for 20m-10m from now on" aria-label="What changed">
+      <button type="button" class="primary" id="log-save">Add</button><span id="log-msg" class="status" role="status"></span>
+    </div>
+    <div class="table-wrap"><table id="log"></table></div>
+    <p class="note">Antenna, amplifier and receiver changes, and outages. Reviews use these dates to tell sweeps and own decodes apart.</p>
   </section>
+  <section>
+    <h2>DATA — LAST 7 DAYS</h2>
+    <div id="data-lines"></div>
+    <div class="table-wrap"><table id="gaps"></table></div>
+  </section>
+  <section>
+    <h2>RECEIVERS REPORTING, BY GRID AND BAND</h2>
+    <div class="table-wrap"><table id="grids"></table></div>
+    <p class="note">Average receivers per 15-minute slot, and the share of slots with at least one. With no receiver, "nothing heard" says nothing about the band.</p>
+    <p class="note" id="home-rx"></p>
+  </section>
+ </div>
 </main>
 
 <script>
 const BANDS_SWEEP = ['80m','40m','30m','20m','17m','15m','12m','10m'];
+const WARC = ['30m','17m','12m'];
+const LEVELS = ['None','Light','Moderate','Heavy'];
+const GUIDE = { act_na: ['0','1–5','6–20','20+'], act_dx: ['0','1–2','3–5','6+'], act_all: ['','','',''] };
 const COLORS = { good: 'var(--good)', fair: 'var(--fair)', poor: 'var(--poor)' };
 const HEARD_COLOR = { 'DX': 'var(--good)', 'NA only': 'var(--fair)', 'Nothing': 'var(--poor)' };
 // Rating scale (Dan, 2026-11-07): GOOD = DX on SSB; FAIR = DX on FT8 only, or NA only on SSB;
 // POOR = NA only or nothing even on FT8. One sweep alone allows these ratings:
-function allowedRatings(mode, heard) {
+function allowedRatings(mode, heard, inferred) {
+  if (inferred) return ['poor'];   // FT8 showed nothing at all, so SSB was not checked
   if (mode === 'SSB') return heard === 'DX' ? ['good'] : heard === 'NA only' ? ['fair'] : ['fair', 'poor'];
   if (mode === 'FT8') return heard === 'DX' ? ['good', 'fair'] : ['poor'];
   return heard === 'DX' ? ['good', 'fair'] : heard === 'NA only' ? ['fair', 'poor'] : ['poor'];  // CW (older entries)
@@ -141,27 +222,30 @@ async function load() {
   const s = DATA.settings;
   document.getElementById('grid').textContent = s.grid;
   document.getElementById('mycall').textContent = s.mycall;
-  renderStatus(); renderChart(); renderSummary(); renderSweeps();
+  renderStatus();
+  if (TAB === 'now') renderChart();
+  if (TAB === 'accuracy') renderSummary();
 }
 
 function renderStatus() {
-  const st = document.getElementById('status');
+  const st = document.getElementById('status'), box = document.getElementById('sources');
   const last = DATA.slots[DATA.slots.length - 1];
-  if (!last) { st.textContent = 'No recordings yet — the first one lands at the next quarter hour.'; st.className = 'status muted'; return; }
-  const errs = ['propmon_error', 'hamqsl_error', 'pskr_error'].filter(k => last[k]).map(k => last[k]);
-  let t = `Last slot ${fmtLocal(last.ts)} · SFI ${last.sfi ?? '?'} · K ${last.k_index ?? '?'} · ${last.pskr_reports ?? '—'} reports`;
-  if (last.pskr_truncated) t += ' (limit reached)';
-  if (errs.length) t += ' · ' + errs.join(' · ');
-  const f = DATA.feed;
-  let feedDown = false;
-  if (f && f.grids && f.grids.length) {
-    const ls = f.last_slot;
-    t += ` · Live feed (${f.grids.join(', ')}): ${f.connected ? 'connected' : 'not connected' + (f.error ? ' (' + f.error + ')' : '')}`;
-    if (ls) t += `, last slot ${Math.round((ls.coverage ?? 0) * 100)}% coverage, ${ls.spots ?? 0} spots`;
-    feedDown = !f.connected;
+  box.textContent = '';
+  const line = (name, ok, text) => { const d = el('div'); d.appendChild(el('span', { class: ok ? 'good' : 'err' }, ok ? '● ' : '▲ ')); d.appendChild(document.createTextNode(name + ': ' + text)); box.appendChild(d); };
+  if (!last) { st.textContent = 'No recordings yet — the first one lands at the next quarter hour.'; st.className = 'status muted'; }
+  else {
+    const late = Date.now() - Date.parse(last.ts) > 25 * 60000;
+    st.textContent = `Last slot ${fmtLocal(last.ts)} · SFI ${last.sfi ?? '?'} · K ${last.k_index ?? '?'}` + (late ? ' · recording is late' : '');
+    st.className = 'status ' + (late ? 'err' : 'muted');
+    line('PropMon', !last.propmon_error, last.propmon_error || `ratings OK${last.model_version ? ' (model ' + last.model_version + ')' : ''}`);
+    line('HamQSL', !last.hamqsl_error, last.hamqsl_error || 'OK');
+    line(`PSKReporter query (${DATA.settings.grid})`, !last.pskr_error && !last.pskr_truncated, last.pskr_error || `${last.pskr_reports ?? '—'} reports${last.pskr_truncated ? ' (limit reached)' : ''}`);
   }
-  st.textContent = t;
-  st.className = 'status ' + (errs.length || feedDown ? 'err' : 'muted');
+  const f = DATA.feed;
+  if (f && f.grids && f.grids.length) {
+    const ls = f.last_slot, ok = f.connected && !f.silent;
+    line(`Live feed (${f.grids.join(', ')})`, ok, (ok ? 'connected' : f.error || 'not connected') + (ls ? `, last slot ${Math.round((ls.coverage ?? 0) * 100)}% coverage, ${ls.spots ?? 0} spots` : ''));
+  } else line('Live feed', false, 'off');
 }
 
 function renderChart() {
@@ -260,102 +344,276 @@ function renderSummary() {
   }
 }
 
-function renderSweeps() {
-  const t = document.getElementById('sweeps');
-  t.textContent = '';
-  const head = el('tr');
-  ['When', 'Band', 'Mode', 'Heard', 'Region', 'Antenna', 'PropMon', 'Match', ''].forEach(h => head.appendChild(el('th', {}, h)));
-  t.appendChild(head);
-  const rows = [...DATA.sweeps].reverse();
-  if (!rows.length) { const tr = el('tr'); tr.appendChild(el('td', { colspan: 9, class: 'muted' }, 'No sweeps logged in this period.')); t.appendChild(tr); return; }
-  for (const sw of rows) {
-    const ts = Date.parse(sw.ts);
-    let best = null, bestDt = Infinity;
-    for (const r of DATA.bands) {
-      if (r.band !== sw.band || !r.propmon_status) continue;
-      const dt = Math.abs(Date.parse(r.ts) - ts);
-      if (dt < bestDt) { bestDt = dt; best = r; }
+// ---- Sweeps tab -----------------------------------------------------------
+let REGIONS = [], MODE = 'FT8', SUGGESTION = null, TIME_TYPED = false;
+const FORMS = { FT8: {}, SSB: {} };   // one per mode, so switching modes loses nothing
+let FORM = FORMS.FT8;
+const blank = () => ({ heard: null, act_na: null, act_dx: null, act_all: null, inferred: false, contest: false, regions: {}, text: '', open: false, naOpen: false });
+const $ = id => document.getElementById(id);
+function resetForm(m) { for (const b of BANDS_SWEEP) FORMS[m][b] = blank(); }
+// The sweep's time is when its first band is filled in, unless the time was set by hand.
+function stampTime() { if (!TIME_TYPED && !BANDS_SWEEP.some(b => { const f = FORM[b]; return f.heard || f.act_na || f.act_dx; })) setNow(); }
+function dropOldSuggestion(at) { if (SUGGESTION && !(Date.parse(SUGGESTION.start) - 60000 <= at && at < Date.parse(SUGGESTION.end))) SUGGESTION = null; }
+
+function button(text, pressed, fn, small, cls) {
+  const b = el('button', { type: 'button', 'aria-pressed': String(!!pressed), ...(cls ? { class: cls } : {}) }, text);
+  if (small) b.appendChild(el('small', {}, small));
+  b.addEventListener('click', fn); return b;
+}
+function seg(label, nodes) { const s = el('span', { class: 'seg' }); if (label) s.appendChild(el('span', {}, label)); nodes.forEach(n => s.appendChild(n)); return s; }
+
+function drawBand(band, focusIdx) {
+  const f = FORM[band], old = $('band-' + band);
+  const row = el('div', { class: 'band', id: 'band-' + band }), body = el('div', { class: 'body' });
+  row.appendChild(el('span', { class: 'mono' }, band)); row.appendChild(body);
+  // Redraw this band after a change, keeping keyboard focus on the same button.
+  const act = fn => ev => { const i = [...row.querySelectorAll('button')].indexOf(ev.currentTarget); stampTime(); fn(); drawBand(band, i); };
+  if (MODE === 'SSB' && band === '30m') body.appendChild(el('span', { class: 'note' }, 'No phone on 30m.'));
+  else {
+    const level = key => LEVELS.map((v, i) => button(v, f[key] === v, act(() => {
+      f[key] = f[key] === v ? null : v;
+      if (MODE === 'FT8') f.heard = (f.act_na && f.act_dx) ? (f.act_dx !== 'None' ? 'DX' : f.act_na !== 'None' ? 'NA only' : 'Nothing') : null;
+    }), GUIDE[key][i]));
+    const line = el('div', { class: 'line' });
+    if (MODE === 'FT8') {
+      line.appendChild(seg('NA', level('act_na'))); line.appendChild(seg('DX', level('act_dx')));
+      line.appendChild(el('span', { class: 'result', style: 'color:' + (HEARD_COLOR[f.heard] || 'var(--muted)') }, f.heard || ((f.act_na || f.act_dx) ? 'pick both' : '')));
+    } else {
+      line.appendChild(seg('Heard', ['DX', 'NA only', 'Nothing'].map(v => button(v, f.heard === v && !f.inferred, act(() => {
+        const same = f.heard === v && !f.inferred; f.heard = same ? null : v; f.inferred = false; if (v === 'Nothing' && !same) f.act_all = 'None'; else if (f.act_all === 'None') f.act_all = null; })))));
+      line.appendChild(seg('', [button('Skipped, no FT8 activity', f.inferred, act(() => { f.inferred = !f.inferred; f.heard = f.inferred ? 'Nothing' : null; f.act_all = null; f.contest = false; f.text = ''; }))]));
+      if (f.heard && f.heard !== 'Nothing') line.appendChild(seg('Activity', level('act_all').slice(1)));
     }
-    const pm = best && bestDt <= SLOT_MS ? best.propmon_status : null;
-    const tr = el('tr');
-    tr.appendChild(el('td', { class: 'mono' }, fmtLocal(sw.ts)));
-    tr.appendChild(el('td', { class: 'mono' }, sw.band));
-    tr.appendChild(el('td', {}, sw.mode));
-    tr.appendChild(el('td', { style: 'color:' + HEARD_COLOR[sw.heard] }, sw.heard));
-    tr.appendChild(el('td', {}, sw.region || ''));
-    tr.appendChild(el('td', {}, sw.antenna || ''));
-    tr.appendChild(el('td', { class: pm || 'muted' }, pm || '—'));
-    const ok = pm ? allowedRatings(sw.mode, sw.heard).includes(pm) : null;
-    tr.appendChild(el('td', { class: ok === null ? 'muted' : ok ? 'match' : 'miss' }, ok === null ? '—' : ok ? 'yes' : 'no'));
-    const td = el('td'); const b = el('button', { 'data-id': sw.id }, 'Delete');
-    b.addEventListener('click', delSweep); td.appendChild(b); tr.appendChild(td);
-    t.appendChild(tr);
+    body.appendChild(line);
+    if (f.heard && !f.inferred) {
+      if (f.heard !== 'Nothing') body.appendChild(regionPicker(band, f, act));
+      const l2 = el('div', { class: 'line' });
+      if (!WARC.includes(band)) l2.appendChild(button('Contest on', f.contest, act(() => { f.contest = !f.contest; }), null, 'chip'));
+      const t = el('input', { type: 'text', maxlength: 120, placeholder: 'Notes', 'aria-label': band + ' notes' });
+      t.value = f.text; t.addEventListener('input', () => { f.text = t.value; }); l2.appendChild(t); body.appendChild(l2);
+    }
   }
+  if (old) old.replaceWith(row); else $('sweep-bands').appendChild(row);
+  if (focusIdx >= 0) { const b = row.querySelectorAll('button')[focusIdx]; if (b) b.focus({ preventScroll: true }); }
 }
 
-async function delSweep(ev) {
-  const id = ev.currentTarget.dataset.id;
-  if (!/^\d+$/.test(id)) return;
-  await fetch('/api/sweeps/' + id, { method: 'DELETE' });
-  load();
+function regionPicker(band, f, act) {
+  const names = REGIONS.filter(r => f.regions[r.id]).map(r => r.name + (f.regions[r.id] === 2 ? ' (worked)' : ''));
+  const d = el('details'); d.open = f.open;
+  d.appendChild(el('summary', {}, names.length ? 'Regions: ' + names.join(', ') : 'Regions heard'));
+  d.addEventListener('toggle', () => { f.open = d.open; });
+  d.appendChild(el('p', { class: 'note' }, 'Tap once for heard, again for worked, a third time to clear.'));
+  const groups = [...new Set(REGIONS.map(r => r.group))];
+  for (const g of groups) {
+    const box = el('div', { class: 'grp' });
+    for (const r of REGIONS.filter(x => x.group === g)) {
+      const st = f.regions[r.id] || 0;
+      box.appendChild(button(r.name + (st === 2 ? ' ✓ worked' : ''), st > 0, act(() => { f.regions[r.id] = (st + 1) % 3; }), null, 'chip' + (st === 2 ? ' worked' : '')));
+    }
+    if (g === groups[0] && f.heard === 'DX') {   // North America starts folded: it matters for Field Day and 6m
+      const na = el('details'); na.open = f.naOpen; na.appendChild(el('summary', {}, g)); na.appendChild(box);
+      na.addEventListener('toggle', () => { f.naOpen = na.open; }); d.appendChild(na);
+    } else { box.prepend(el('b', {}, g)); d.appendChild(box); }
+  }
+  return d;
 }
 
-function buildSweepForm() {
-  const g = document.getElementById('sweep-grid');
-  for (const band of BANDS_SWEEP) {
-    g.appendChild(el('span', { class: 'mono' }, band));
-    for (const h of ['DX', 'NA only', 'Nothing']) {
-      const lab = el('label', { class: 'opt' });
-      const inp = el('input', { type: 'radio', name: 'h-' + band, value: h });
-      inp.addEventListener('click', e => { if (inp.dataset.was === '1') { inp.checked = false; inp.dataset.was = ''; } else { document.querySelectorAll(`input[name="h-${band}"]`).forEach(o => o.dataset.was = ''); inp.dataset.was = '1'; } });
-      lab.appendChild(inp); lab.appendChild(document.createTextNode(h)); g.appendChild(lab);
-    }
-    g.appendChild(el('input', { type: 'text', class: 'region', id: 'r-' + band, placeholder: 'region / note', maxlength: 60 }));
-  }
-  document.getElementById('sw-mode').addEventListener('change', syncModeRows);
-  syncModeRows();
+function setMode(m) {
+  MODE = m; FORM = FORMS[m]; dropOldSuggestion(Date.now());
+  drawForm();
 }
-function syncModeRows() {
-  // No phone on 30m: disable that row for SSB.
-  const ssb = document.getElementById('sw-mode').value === 'SSB';
-  document.querySelectorAll('input[name="h-30m"], #r-30m').forEach(i => {
-    i.disabled = ssb; if (ssb) { i.checked = false; if (i.type === 'text') i.value = ''; }
-  });
+function drawForm() {
+  document.querySelectorAll('#sw-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === MODE)));
+  $('sw-help').textContent = MODE === 'FT8'
+    ? 'Fill only the bands you checked. NA = typical decodes per cycle; DX = distinct DX stations in the sweep. The result follows from the two.'
+    : 'Fill only the bands you checked. If FT8 showed nothing at all on a band, use "Skipped, no FT8 activity".';
+  $('sweep-bands').textContent = '';
+  const want = SUGGESTION ? SUGGESTION.bands : [];
+  [...BANDS_SWEEP].sort((a, b) => want.includes(b) - want.includes(a)).forEach(b => drawBand(b));
+  const s = $('sw-sug'); s.textContent = ''; s.hidden = !SUGGESTION;
+  if (SUGGESTION) s.appendChild(button('For: ' + SUGGESTION.title + ' ✕', true, () => { SUGGESTION = null; drawForm(); }));
 }
-function setNow() {
-  const d = new Date(); d.setSeconds(0, 0);
+function toLocalInput(d) {
   const pad = n => String(n).padStart(2, '0');
-  document.getElementById('sw-time').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-async function saveSweep() {
-  const msg = document.getElementById('sw-msg');
-  const local = document.getElementById('sw-time').value;
-  if (!local) { msg.textContent = 'Set the time first.'; msg.className = 'status err'; return; }
-  const ts = new Date(local).toISOString();
-  const mode = document.getElementById('sw-mode').value, antenna = document.getElementById('sw-ant').value;
-  const items = [];
-  for (const band of BANDS_SWEEP) {
-    const sel = document.querySelector(`input[name="h-${band}"]:checked`);
-    if (sel) items.push({ ts, band, mode, heard: sel.value, region: document.getElementById('r-' + band).value, antenna });
-  }
-  if (!items.length) { msg.textContent = 'Pick DX / NA only / Nothing for at least one band.'; msg.className = 'status err'; return; }
-  const r = await fetch('/api/sweeps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(items) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { msg.textContent = j.error || 'Save failed'; msg.className = 'status err'; return; }
-  msg.textContent = `Saved ${j.saved} band${j.saved === 1 ? '' : 's'}.`; msg.className = 'status muted';
-  document.querySelectorAll('#sweep-grid input[type=radio]').forEach(i => { i.checked = false; i.dataset.was = ''; });
-  document.querySelectorAll('#sweep-grid input[type=text]').forEach(i => i.value = '');
-  load();
+function setNow() { $('sw-time').value = toLocalInput(new Date()); TIME_TYPED = false; }
+
+async function post(url, body, msgId) {
+  const msg = $(msgId);
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return j;
+    msg.textContent = j.error || 'Save failed';
+  } catch (e) { msg.textContent = 'Not saved: the recorder is not answering. Your entries are still here.'; }
+  msg.className = 'status err'; return null;
 }
 
-buildSweepForm(); setNow();
-document.getElementById('sw-now').addEventListener('click', setNow);
-document.getElementById('sw-save').addEventListener('click', saveSweep);
-document.getElementById('days').addEventListener('change', load);
-document.getElementById('dxkm').addEventListener('change', () => { if (DATA) { renderChart(); renderSummary(); } });
-window.addEventListener('resize', () => { if (DATA) renderChart(); });
-load();
-setInterval(load, 5 * 60 * 1000);
+async function saveSweep() {
+  const msg = $('sw-msg'), local = $('sw-time').value;
+  const fail = t => { msg.textContent = t; msg.className = 'status err'; };
+  if (!local) return fail('Set the time first.');
+  const ts = new Date(local).toISOString(), antenna = $('sw-ant').value, items = [];
+  dropOldSuggestion(Date.parse(ts));
+  for (const band of BANDS_SWEEP) {
+    const f = FORM[band];
+    if (MODE === 'FT8' && !f.act_na !== !f.act_dx) return fail(`${band}: pick both NA and DX activity.`);
+    if (!f.heard) continue;
+    const ids = f.heard === 'Nothing' ? [] : Object.keys(f.regions).filter(k => f.regions[k]);
+    items.push({ ts, band, mode: MODE, heard: f.heard, antenna, note: f.text, regions: ids, worked: ids.filter(k => f.regions[k] === 2),
+      act_na: f.act_na, act_dx: f.act_dx, act_all: f.act_all, inferred: f.inferred, contest: f.contest,
+      suggestion: SUGGESTION && SUGGESTION.bands.includes(band) ? SUGGESTION.id : null });
+  }
+  if (!items.length) return fail('Fill at least one band.');
+  $('sw-save').disabled = true;   // a double tap must not save twice
+  const j = await post('/api/sweeps', items, 'sw-msg');
+  $('sw-save').disabled = false;
+  if (!j) return;
+  msg.textContent = `Saved ${j.saved} band${j.saved === 1 ? '' : 's'} (${MODE}).`; msg.className = 'status good';
+  try { localStorage.setItem('antenna', antenna); } catch (e) {}
+  resetForm(MODE); TIME_TYPED = false; drawForm(); loadSweeps();
+}
+
+function renderSuggestions(d) {
+  const box = $('suggestions'); box.textContent = '';
+  if (!d.suggestions.length) { box.appendChild(el('span', { class: 'muted' }, d.note || 'Nothing in particular is needed right now. Any sweep still helps.')); return; }
+  const hm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  for (const s of d.suggestions) {
+    const c = el('div', { class: s.done ? 'done' : s.now ? 'now' : '' });
+    const day = new Date(s.start).toDateString() === new Date().toDateString() ? 'Today' : new Date(s.start).toLocaleDateString([], { weekday: 'long' });
+    c.appendChild(el('b', {}, (s.done ? '✓ ' : '') + s.title));
+    c.appendChild(el('span', { class: 'when' }, s.now ? `Now, until ${hm(s.end)}` : `${day} ${hm(s.start)}–${hm(s.end)}`));
+    c.appendChild(el('span', { class: 'mono' }, s.bands.map(b => b + (s.bands_done.includes(b) ? '✓' : '')).join(' ') + ' · ' + s.modes.join(' + ')));
+    c.appendChild(el('span', { class: 'muted' }, s.reason));
+    if (s.now && !s.done) {
+      const b = el('button', { type: 'button', class: 'primary' }, 'Log this sweep');
+      b.addEventListener('click', () => { SUGGESTION = s; setNow(); drawForm(); $('form').scrollIntoView({ behavior: 'smooth' }); });
+      c.appendChild(b);
+    }
+    box.appendChild(c);
+  }
+}
+
+function table(id, heads) { const t = $(id); t.textContent = ''; const tr = el('tr'); heads.forEach(h => tr.appendChild(el('th', {}, h))); t.appendChild(tr); return t; }
+function delButton(url, what, after) {
+  // Two taps instead of a pop-up, so a stray tap can't delete an entry.
+  const b = el('button', { type: 'button', 'aria-label': 'Delete ' + what }, 'Delete');
+  b.addEventListener('click', async () => {
+    if (b.dataset.sure) { await fetch(url, { method: 'DELETE' }); after(); return; }
+    b.dataset.sure = '1'; b.textContent = 'Sure?'; b.classList.add('err');
+    setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Delete'; b.classList.remove('err'); }, 4000);
+  });
+  return b;
+}
+
+function renderSweeps(rows) {
+  const t = table('sweeps', ['When', 'Band', 'Mode', 'Heard', 'Activity', 'Regions and notes', 'Antenna', 'PropMon', 'Match', '']);
+  if (!rows.length) { const tr = el('tr'); tr.appendChild(el('td', { colspan: 10, class: 'muted' }, 'No sweeps in the last 30 days.')); t.appendChild(tr); return; }
+  const name = Object.fromEntries(REGIONS.map(r => [r.id, r.name]));
+  for (const sw of rows) {
+    const worked = (sw.worked || '').split(','), tr = el('tr');
+    const regions = (sw.regions || '').split(',').filter(Boolean).map(i => (name[i] || i) + (worked.includes(i) ? ' (worked)' : '')).join(', ');
+    const act = sw.act_all || [sw.act_na && 'NA ' + sw.act_na, sw.act_dx && 'DX ' + sw.act_dx].filter(Boolean).join(' · ');
+    const ok = sw.propmon ? allowedRatings(sw.mode, sw.heard, sw.inferred).includes(sw.propmon) : null;
+    const td = (text, at) => tr.appendChild(el('td', at || {}, text));
+    td(fmtLocal(sw.ts), { class: 'mono' }); td(sw.band, { class: 'mono' }); td(sw.mode);
+    td(sw.inferred ? 'Skipped' : sw.heard, { style: 'color:' + HEARD_COLOR[sw.heard] }); td(act);
+    td([regions, sw.region && (regions ? '“' + sw.region + '”' : sw.region), sw.note, sw.contest ? 'contest on' : ''].filter(Boolean).join(' · '), { class: 'wrap' });
+    td(sw.antenna || ''); td(sw.propmon || '—', { class: sw.propmon || 'muted' });
+    td(ok === null ? '—' : ok ? 'yes' : 'no', { class: ok === null ? 'muted' : ok ? 'match' : 'miss' });
+    const d = el('td'); d.appendChild(delButton('/api/sweeps/' + sw.id, `${sw.band} ${sw.mode} sweep`, loadSweeps)); tr.appendChild(d); t.appendChild(tr);
+  }
+}
+
+async function getJson(url) { const r = await fetch(url); if (!r.ok) throw new Error(url); return r.json(); }
+function offline() { $('status').textContent = 'Recorder not answering'; $('status').className = 'status err'; }
+async function loadSweeps() {
+  try {
+    const [s, g] = await Promise.all([getJson('/api/sweeps'), getJson('/api/suggestions')]);
+    const first = !REGIONS.length; REGIONS = s.regions;
+    renderSweeps(s.sweeps); renderSuggestions(g); if (first) drawForm();
+  } catch (e) { offline(); }
+}
+
+// ---- Station and data tab -------------------------------------------------
+async function loadStation() {
+  let d; try { d = await getJson('/api/station'); } catch (e) { return offline(); }
+  const k = $('log-kind'); if (!k.options.length) d.kinds.forEach(x => k.appendChild(el('option', {}, x)));
+  const t = table('log', ['From', 'Type', 'What changed', '']);
+  if (!d.log.length) { const tr = el('tr'); tr.appendChild(el('td', { colspan: 4, class: 'muted' }, 'Nothing logged yet. A first entry for the antenna in use now is a good start.')); t.appendChild(tr); }
+  for (const r of d.log) {
+    const tr = el('tr'); tr.appendChild(el('td', { class: 'mono' }, fmtLocal(r.ts))); tr.appendChild(el('td', {}, r.kind)); tr.appendChild(el('td', { class: 'wrap' }, r.note));
+    const x = el('td'); x.appendChild(delButton('/api/station_log/' + r.id, 'log entry', loadStation)); tr.appendChild(x); t.appendChild(tr);
+  }
+  const q = d.query, box = $('data-lines'); box.textContent = '';
+  const p = x => box.appendChild(el('p', { style: 'margin:4px 0' }, x));
+  p(`Recorded ${q.slots} of ${d.slots_due} quarter hours. Missing sources: PropMon ${q.propmon_bad || 0}, HamQSL ${q.hamqsl_bad || 0}, PSKReporter ${q.pskr_bad || 0}; query limit reached ${q.truncated || 0} times.`);
+  p(`Live feed: ${d.feed.full || 0} of ${d.feed.slots} slots complete.`);
+  p(d.detail_since ? `Counts by mode and region, and receiver lists, since ${fmtLocal(d.detail_since)} (region table ${d.region_version}).` : 'Counts by mode and region start with the next recording.');
+  const a = el('p', { style: 'margin:4px 0' }); a.appendChild(el('a', { href: '/api/export.csv' }, 'Export everything as CSV')); if (d.db_mb !== null) a.appendChild(document.createTextNode(` (database ${d.db_mb} MB)`)); box.appendChild(a);
+  if (d.feed_gaps.length) {
+    const g = table('gaps', ['Incomplete feed slots', 'Coverage', 'Why']);
+    for (const r of d.feed_gaps) { const tr = el('tr'); tr.appendChild(el('td', { class: 'mono' }, fmtLocal(r.ts))); tr.appendChild(el('td', {}, Math.round(r.coverage * 100) + '%')); tr.appendChild(el('td', {}, r.error || '')); g.appendChild(tr); }
+  } else $('gaps').textContent = '';
+  const by = {}; d.grid_bands.forEach(r => { by[r.grid + r.band] = r; });
+  const gt = table('grids', ['Band', ...d.feed_grids]);
+  for (const b of d.band_names) {
+    const tr = el('tr'); tr.appendChild(el('td', { class: 'mono' }, b));
+    for (const g of d.feed_grids) { const r = by[g + b]; tr.appendChild(el('td', { class: 'mono' + (r && r.pct >= 50 ? '' : ' muted') }, r ? `${r.avg_rx.toFixed(1)} · ${r.pct}%` : '—')); }
+    gt.appendChild(tr);
+  }
+  $('home-rx').textContent = d.home_receivers.length ? `Receivers heard from in ${d.grid} this week: ` + d.home_receivers.map(r => `${r.call} (${r.loc})`).join(', ') + '.' : '';
+}
+async function saveLog() {
+  const v = $('log-time').value, m = $('log-msg');
+  if (!v) { m.textContent = 'Set the date first.'; m.className = 'status err'; return; }
+  const j = await post('/api/station_log', { ts: new Date(v).toISOString(), kind: $('log-kind').value, note: $('log-note').value }, 'log-msg');
+  if (j) { m.textContent = 'Added.'; m.className = 'status good'; $('log-note').value = ''; delete $('log-time').dataset.typed; loadStation(); }
+}
+
+// ---- Tabs: #now, #sweeps, #accuracy, #station (bookmarkable; last one remembered) ---------
+const TABS = ['now', 'sweeps', 'accuracy', 'station'];
+let TAB = null;
+function showTab(name) {
+  if (!TABS.includes(name)) name = 'now';
+  TAB = name;
+  for (const t of TABS) {
+    const on = t === name, b = $('tab-' + t);
+    $('panel-' + t).hidden = !on; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+  }
+  $('days-l').hidden = $('dxkm-l').hidden = !(name === 'now' || name === 'accuracy');
+  try { localStorage.setItem('tab', name); } catch (e) {}
+  refresh();
+}
+function refresh() {
+  load();   // the status line in the header needs it on every tab
+  if (TAB === 'sweeps') loadSweeps();
+  if (TAB === 'station') loadStation();
+}
+document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) location.hash = b.dataset.tab; });
+document.querySelector('nav').addEventListener('keydown', e => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
+  const n = TABS[(TABS.indexOf(TAB) + step + TABS.length) % TABS.length]; location.hash = n; $('tab-' + n).focus();
+});
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
+resetForm('FT8'); resetForm('SSB'); setNow(); $('log-time').value = toLocalInput(new Date());
+$('sw-time').addEventListener('input', () => { TIME_TYPED = true; });
+$('log-note').addEventListener('focus', () => { if (!$('log-time').dataset.typed && !$('log-note').value) $('log-time').value = toLocalInput(new Date()); });
+$('log-time').addEventListener('input', () => { $('log-time').dataset.typed = '1'; });
+let saved = null, ant = null;
+try { saved = localStorage.getItem('tab'); ant = localStorage.getItem('antenna'); } catch (e) {}
+$('sw-ant').value = ant || 'EFHW';
+document.querySelectorAll('#sw-mode button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.v)));
+$('sw-now').addEventListener('click', setNow);
+$('sw-save').addEventListener('click', saveSweep);
+$('log-save').addEventListener('click', saveLog);
+$('days').addEventListener('change', load);
+$('dxkm').addEventListener('change', () => { if (DATA) { if (TAB === 'now') renderChart(); if (TAB === 'accuracy') renderSummary(); } });
+window.addEventListener('resize', () => { if (DATA && TAB === 'now') renderChart(); });
+showTab(location.hash.slice(1) || saved || 'now');
+setInterval(refresh, 5 * 60 * 1000);
 </script>
 </body>
 </html>

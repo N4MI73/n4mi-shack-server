@@ -1,0 +1,30 @@
+{
+  "about": "Rules for the Suggested sweeps box (suggest.py). Periods: dawn and dusk = sunrise/sunset +/- 1 h; morning and afternoon = the daylight between, split at midday; day = both; evening = after dusk to solar midnight; late_night = solar midnight to dawn. A campaign or focus rule rests once its bands were checked in 'want' separate sessions within 'days' days (campaigns: since 'from').",
+  "max": 4,
+  "horizon_hours": 18,
+  "campaigns": [
+    {"id": "low-sfi-day", "title": "Daytime 15m, 12m and 10m at low SFI", "bands": ["15m", "12m", "10m"], "modes": ["FT8", "SSB"], "period": "day",
+     "from": "2026-12-15", "until": "2027-01-23", "want": 6, "reason": "SFI has been in the 80s since December 17: the case HSA-009 is waiting for, on as many separate days as possible. Use the EFHW."},
+    {"id": "wfd-low-bands", "title": "Late-night low bands before Winter Field Day", "bands": ["40m", "80m"], "modes": ["FT8", "SSB"], "period": "late_night",
+     "from": "2026-12-22", "until": "2027-01-23", "want": 3, "reason": "Does 40m go long and 80m fade in the small hours at low SFI? Record the North America regions."}
+  ],
+  "focus": [
+    {"id": "high-bands-day", "title": "Daytime 15m, 12m and 10m", "bands": ["15m", "12m", "10m"], "modes": ["FT8", "SSB"], "period": "day",
+     "days": 7, "want": 3, "reason": "The main tuning question: are these bands open at low SFI? Use the EFHW (HSA-009)."},
+    {"id": "dusk-sweep", "title": "Dusk sweep", "bands": ["40m", "30m", "20m", "17m", "15m"], "modes": ["FT8", "SSB"], "period": "dusk",
+     "days": 7, "want": 1, "reason": "Grayline: Europe on 40m and 30m while the high bands close."},
+    {"id": "dawn-sweep", "title": "Dawn sweep", "bands": ["40m", "30m", "20m"], "modes": ["FT8", "SSB"], "period": "dawn",
+     "days": 14, "want": 1, "reason": "Grayline: Japan and the Pacific on 40m; tests the 40m dawn rating (HSA-009)."},
+    {"id": "30m-day", "title": "30m in daylight", "bands": ["30m"], "modes": ["FT8"], "period": "day",
+     "days": 14, "want": 1, "reason": "SFI starts to matter on 30m in daylight. FT8 only."}
+  ],
+  "gaps": {
+    "days": 30, "min_sessions": 3, "max": 2, "modes": ["FT8", "SSB"],
+    "bands": {
+      "dawn": ["40m", "30m", "20m"],
+      "morning": ["20m", "17m", "15m", "12m", "10m"],
+      "afternoon": ["20m", "17m", "15m", "12m", "10m"],
+      "dusk": ["40m", "30m", "20m", "17m", "15m"]
+    }
+  }
+}
