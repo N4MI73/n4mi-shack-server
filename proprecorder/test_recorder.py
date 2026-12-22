@@ -162,6 +162,21 @@ class Database(unittest.TestCase):
         self.assertIsNone(band["propmon_status"]); self.assertIsNone(band["area_senders"])
         self.assertIsNone(band["area_detail"]); self.assertIsNone(band["area_rx"])
 
+    def test_odd_propmon_values_cost_only_themselves(self):
+        rec.init_db()
+        slot, band = self.record(pm={"noaa_scales": ["changed"], "model_version": {"v": 1}})
+        self.assertEqual((slot["quality"], slot["sfi"], slot["model_version"], slot["inputs"]), ("inputs_error", 84, None, None))
+        self.assertEqual((band["propmon_status"], band["area_senders"]), ("fair", 5))
+
+    def test_new_entries_are_not_converted(self):
+        rec.init_db()
+        row, _ = rec.validate_sweep({"ts": "2026-12-22T15:00:00Z", "band": "20m", "mode": "FT8", "heard": "DX", "region": "Japan"})
+        with rec.db() as c:
+            c.execute(f"INSERT INTO sweeps ({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
+        rec.init_db()
+        with rec.db() as c:
+            self.assertIsNone(c.execute("SELECT regions FROM sweeps").fetchone()["regions"])
+
     def test_feed_slot_and_export(self):
         rec.init_db(); self.record()
         f = new_feed(); f._up_since = f._last_msg = T0 - 60
@@ -171,6 +186,9 @@ class Database(unittest.TestCase):
             f.heard_something(t)
         rec.write_feed_slot(f, T0, T0 + 1500)
         rows = list(csv.reader(io.StringIO(rec.export_csv())))
+        self.assertEqual(rows[0][:24], ("ts,band,propmon_status,propmon_tod,hamqsl_day,hamqsl_night,area_receivers,area_senders,area_d0,"
+                                        "area_d1,area_d2,area_d3,area_d4,area_maxkm,area_cw,own_senders,own_dx,own_maxkm,sfi,k_index,"
+                                        "penalty,sun_up,propmon_error,hamqsl_error").split(","))   # as exported before
         heads = [r[0] for r in rows if r and r[0]]
         self.assertEqual([h for h in heads if h in ("sweeps", "grid_slots", "feed_slots", "slot_inputs", "receivers", "station_log")],
                          ["sweeps", "grid_slots", "feed_slots", "slot_inputs", "receivers", "station_log"])
@@ -192,7 +210,7 @@ class Sweeps(unittest.TestCase):
         r = self.check(True, act_na="Heavy", act_dx="Light", regions=["JA", "EU-W"], worked=["JA"], contest=True)
         self.assertEqual((r["regions"], r["worked"], r["contest"]), ("EU-W,JA", "JA", 1))
         self.check(False, act_na="Heavy", act_dx="None")     # that means NA only
-        self.check(False, regions=["XX"]); self.check(False, regions=[], worked=["JA"]); self.check(False, regions="JA")
+        self.check(False, regions=["XX"]); self.check(False, regions=[], worked=["JA"]); self.check(False, regions="JA"); self.check(False, regions=[{}])
         self.check(False, band="30m", contest=True); self.check(False, act_all="Light")
         self.check(False, mode="SSB", band="30m"); self.check(False, heard="Nothing", regions=["JA"])
         r = self.check(True, mode="SSB", heard="Nothing", inferred=True)

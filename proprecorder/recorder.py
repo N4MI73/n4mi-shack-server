@@ -258,8 +258,10 @@ def regions_from_text(text):
 
 def convert_region_text(conn):
     """Fill the region checkboxes from notes written before they existed. The
-    text stays; notes with any unknown name are left for Dan."""
-    rows = conn.execute("SELECT id, region FROM sweeps WHERE regions IS NULL AND region IS NOT NULL AND ts >= ?",
+    text stays; notes with any unknown name are left for Dan. Entries from the
+    new form (contest is 0 or 1, not NULL) are never touched."""
+    rows = conn.execute("SELECT id, region FROM sweeps WHERE regions IS NULL AND region IS NOT NULL "
+                        "AND contest IS NULL AND heard != 'Nothing' AND ts >= ?",
                         (CONVERT_REGIONS_FROM,)).fetchall()
     for r in rows:
         ids = regions_from_text(r["region"])
@@ -465,7 +467,7 @@ def record_slot(slot_end):
         row.update(sfi=solar.get("sfi"), k_index=solar.get("k_index"),
                    penalty=(pm.get("geomagnetic") or {}).get("penalty"),
                    propmon_source=pm.get("source"), propmon_updated=pm.get("updated"),
-                   model_version=pm.get("model_version"), inputs=model_inputs(pm))
+                   model_version=pm.get("model_version"))
         usable = (pm.get("ratings_available") is not False and pm.get("source") != "noaa"
                   and pm.get("summary") != "Data unavailable")
         for b in pm.get("bands", []):
@@ -477,6 +479,11 @@ def record_slot(slot_end):
         sun = pm.get("sun") or {}
         if sun.get("sunrise") and sun.get("sunset"):
             row["sun_up"] = int(sun["sunrise"] <= iso(slot_end) < sun["sunset"])
+        try:    # on its own, so a change in one of these fields can't cost the ratings
+            row["inputs"] = model_inputs(pm)
+        except Exception as e:
+            quality.append("inputs_error")
+            log.warning("PropMon inputs not stored: %s", short_error(e))
     except Exception as e:
         row["propmon_error"] = short_error(e)
         quality.append("propmon_missing")
@@ -513,6 +520,11 @@ def record_slot(slot_end):
         log.warning("PSKReporter fetch failed: %s", short_error(e))
 
     row["quality"] = ",".join(quality)
+    # A value of an unexpected shape becomes NULL rather than losing the whole slot.
+    for r in (row, *bands.values()):
+        for k, v in r.items():
+            if isinstance(v, (dict, list)):
+                r[k] = None
     with _db_lock, db() as conn:
         cols = list(row)
         conn.execute(f"INSERT OR REPLACE INTO slots ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
@@ -709,9 +721,10 @@ def export_csv():
     buf = io.StringIO()
     w = csv.writer(buf)
     with db() as conn:
+        cols = ", ".join("b." + c for c in PAGE_BAND_COLS.split(", "))   # new columns go last
         rows = conn.execute(
-            "SELECT b.*, s.sfi, s.k_index, s.penalty, s.sun_up, s.propmon_error, s.hamqsl_error, "
-            "s.pskr_error, s.pskr_truncated, s.model_version, s.quality "
+            f"SELECT {cols}, s.sfi, s.k_index, s.penalty, s.sun_up, s.propmon_error, s.hamqsl_error, "
+            "s.pskr_error, s.pskr_truncated, s.model_version, s.quality, b.area_detail, b.own_detail, b.area_rx "
             "FROM band_slots b JOIN slots s ON s.ts = b.ts ORDER BY b.ts, b.band")
         w.writerow([d[0] for d in rows.description])
         w.writerows(rows)
@@ -760,7 +773,8 @@ def validate_sweep(body):
     if heard not in SWEEP_HEARD:
         return None, "heard must be DX, NA only or Nothing"
     regions, worked = body.get("regions") or [], body.get("worked") or []
-    if not isinstance(regions, list) or not isinstance(worked, list) or set(regions) - set(REGIONS.ids):
+    if (not isinstance(regions, list) or not isinstance(worked, list)
+            or any(i not in REGIONS.ids for i in regions + worked)):
         return None, "unknown region"
     if set(worked) - set(regions):
         return None, "a region worked must also be marked heard"

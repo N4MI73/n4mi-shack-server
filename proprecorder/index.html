@@ -345,10 +345,15 @@ function renderSummary() {
 }
 
 // ---- Sweeps tab -----------------------------------------------------------
-let REGIONS = [], MODE = 'FT8', SUGGESTION = null, FORM = {};
+let REGIONS = [], MODE = 'FT8', SUGGESTION = null, TIME_TYPED = false;
+const FORMS = { FT8: {}, SSB: {} };   // one per mode, so switching modes loses nothing
+let FORM = FORMS.FT8;
 const blank = () => ({ heard: null, act_na: null, act_dx: null, act_all: null, inferred: false, contest: false, regions: {}, text: '', open: false, naOpen: false });
 const $ = id => document.getElementById(id);
-function resetForm() { for (const b of BANDS_SWEEP) FORM[b] = blank(); }
+function resetForm(m) { for (const b of BANDS_SWEEP) FORMS[m][b] = blank(); }
+// The sweep's time is when its first band is filled in, unless the time was set by hand.
+function stampTime() { if (!TIME_TYPED && !BANDS_SWEEP.some(b => { const f = FORM[b]; return f.heard || f.act_na || f.act_dx; })) setNow(); }
+function dropOldSuggestion(at) { if (SUGGESTION && !(Date.parse(SUGGESTION.start) - 60000 <= at && at < Date.parse(SUGGESTION.end))) SUGGESTION = null; }
 
 function button(text, pressed, fn, small, cls) {
   const b = el('button', { type: 'button', 'aria-pressed': String(!!pressed), ...(cls ? { class: cls } : {}) }, text);
@@ -362,7 +367,7 @@ function drawBand(band, focusIdx) {
   const row = el('div', { class: 'band', id: 'band-' + band }), body = el('div', { class: 'body' });
   row.appendChild(el('span', { class: 'mono' }, band)); row.appendChild(body);
   // Redraw this band after a change, keeping keyboard focus on the same button.
-  const act = fn => ev => { const i = [...row.querySelectorAll('button')].indexOf(ev.currentTarget); fn(); drawBand(band, i); };
+  const act = fn => ev => { const i = [...row.querySelectorAll('button')].indexOf(ev.currentTarget); stampTime(); fn(); drawBand(band, i); };
   if (MODE === 'SSB' && band === '30m') body.appendChild(el('span', { class: 'note' }, 'No phone on 30m.'));
   else {
     const level = key => LEVELS.map((v, i) => button(v, f[key] === v, act(() => {
@@ -376,7 +381,7 @@ function drawBand(band, focusIdx) {
     } else {
       line.appendChild(seg('Heard', ['DX', 'NA only', 'Nothing'].map(v => button(v, f.heard === v && !f.inferred, act(() => {
         const same = f.heard === v && !f.inferred; f.heard = same ? null : v; f.inferred = false; if (v === 'Nothing' && !same) f.act_all = 'None'; else if (f.act_all === 'None') f.act_all = null; })))));
-      line.appendChild(seg('', [button('Skipped, no FT8 activity', f.inferred, act(() => { f.inferred = !f.inferred; f.heard = f.inferred ? 'Nothing' : null; f.act_all = null; }))]));
+      line.appendChild(seg('', [button('Skipped, no FT8 activity', f.inferred, act(() => { f.inferred = !f.inferred; f.heard = f.inferred ? 'Nothing' : null; f.act_all = null; f.contest = false; f.text = ''; }))]));
       if (f.heard && f.heard !== 'Nothing') line.appendChild(seg('Activity', level('act_all').slice(1)));
     }
     body.appendChild(line);
@@ -414,7 +419,7 @@ function regionPicker(band, f, act) {
 }
 
 function setMode(m) {
-  if (m !== MODE) { MODE = m; resetForm(); }
+  MODE = m; FORM = FORMS[m]; dropOldSuggestion(Date.now());
   drawForm();
 }
 function drawForm() {
@@ -432,7 +437,7 @@ function toLocalInput(d) {
   const pad = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-function setNow() { $('sw-time').value = toLocalInput(new Date()); }
+function setNow() { $('sw-time').value = toLocalInput(new Date()); TIME_TYPED = false; }
 
 async function post(url, body, msgId) {
   const msg = $(msgId);
@@ -450,21 +455,24 @@ async function saveSweep() {
   const fail = t => { msg.textContent = t; msg.className = 'status err'; };
   if (!local) return fail('Set the time first.');
   const ts = new Date(local).toISOString(), antenna = $('sw-ant').value, items = [];
+  dropOldSuggestion(Date.parse(ts));
   for (const band of BANDS_SWEEP) {
     const f = FORM[band];
     if (MODE === 'FT8' && !f.act_na !== !f.act_dx) return fail(`${band}: pick both NA and DX activity.`);
     if (!f.heard) continue;
     const ids = f.heard === 'Nothing' ? [] : Object.keys(f.regions).filter(k => f.regions[k]);
-    items.push({ ts, band, mode: MODE, heard: f.heard, antenna, region: f.text, regions: ids, worked: ids.filter(k => f.regions[k] === 2),
+    items.push({ ts, band, mode: MODE, heard: f.heard, antenna, note: f.text, regions: ids, worked: ids.filter(k => f.regions[k] === 2),
       act_na: f.act_na, act_dx: f.act_dx, act_all: f.act_all, inferred: f.inferred, contest: f.contest,
       suggestion: SUGGESTION && SUGGESTION.bands.includes(band) ? SUGGESTION.id : null });
   }
   if (!items.length) return fail('Fill at least one band.');
+  $('sw-save').disabled = true;   // a double tap must not save twice
   const j = await post('/api/sweeps', items, 'sw-msg');
+  $('sw-save').disabled = false;
   if (!j) return;
   msg.textContent = `Saved ${j.saved} band${j.saved === 1 ? '' : 's'} (${MODE}).`; msg.className = 'status good';
   try { localStorage.setItem('antenna', antenna); } catch (e) {}
-  resetForm(); drawForm(); loadSweeps();
+  resetForm(MODE); TIME_TYPED = false; drawForm(); loadSweeps();
 }
 
 function renderSuggestions(d) {
@@ -561,7 +569,7 @@ async function saveLog() {
   const v = $('log-time').value, m = $('log-msg');
   if (!v) { m.textContent = 'Set the date first.'; m.className = 'status err'; return; }
   const j = await post('/api/station_log', { ts: new Date(v).toISOString(), kind: $('log-kind').value, note: $('log-note').value }, 'log-msg');
-  if (j) { m.textContent = 'Added.'; m.className = 'status good'; $('log-note').value = ''; loadStation(); }
+  if (j) { m.textContent = 'Added.'; m.className = 'status good'; $('log-note').value = ''; delete $('log-time').dataset.typed; loadStation(); }
 }
 
 // ---- Tabs: #now, #sweeps, #accuracy, #station (bookmarkable; last one remembered) ---------
@@ -590,7 +598,10 @@ document.querySelector('nav').addEventListener('keydown', e => {
 });
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 
-resetForm(); setNow(); $('log-time').value = toLocalInput(new Date());
+resetForm('FT8'); resetForm('SSB'); setNow(); $('log-time').value = toLocalInput(new Date());
+$('sw-time').addEventListener('input', () => { TIME_TYPED = true; });
+$('log-note').addEventListener('focus', () => { if (!$('log-time').dataset.typed && !$('log-note').value) $('log-time').value = toLocalInput(new Date()); });
+$('log-time').addEventListener('input', () => { $('log-time').dataset.typed = '1'; });
 let saved = null, ant = null;
 try { saved = localStorage.getItem('tab'); ant = localStorage.getItem('antenna'); } catch (e) {}
 $('sw-ant').value = ant || 'EFHW';
