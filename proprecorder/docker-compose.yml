@@ -19,6 +19,10 @@
 # from ghcr.io. Update: change code on GitHub, wait for the green "Build images"
 # run, then "Pull and redeploy". Rollback: use an earlier :<short-sha> tag.
 #
+# Health: /healthz answers 503 when data is being lost (recording stopped for
+# 40 minutes, or a PSKReporter source silent for 2 hours); watch it with an
+# Uptime Kuma HTTP monitor.
+#
 # Data: one SQLite file in a bind mount under /srv/docker/proprecorder/, so the
 # nightly n4misrv backup picks it up. Do not change it to a named volume.
 #

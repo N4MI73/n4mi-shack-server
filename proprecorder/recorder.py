@@ -689,6 +689,34 @@ def query_suggestions(now=None):
     return {"suggestions": suggest(now, parse_ts(sun["sunrise"]), parse_ts(sun["sunset"]), sweeps, SWEEP_RULES)}
 
 
+STARTED = datetime.now(timezone.utc)
+STOPPED_AFTER = timedelta(minutes=40)    # a slot is due every 15 minutes
+SILENT_AFTER = timedelta(hours=2)        # rides out short outages of an internet source
+
+
+def health(now=None):
+    """(healthy, details) for /healthz. Unhealthy means data is being lost for
+    good: recording has stopped, or a PSKReporter source has brought nothing
+    for two hours. A restart gets the same time to prove itself. PropMon has
+    its own monitor, and HamQSL is only a reference, so neither counts here."""
+    now = now or datetime.now(timezone.utc)
+    checks = [("recording", "SELECT MAX(ts) AS ts FROM slots", STOPPED_AFTER),
+              ("pskreporter_query", "SELECT MAX(ts) AS ts FROM slots WHERE pskr_error IS NULL", SILENT_AFTER)]
+    if FEED_ON and FEED_GRIDS:
+        checks.append(("live_feed", "SELECT MAX(ts) AS ts FROM feed_slots WHERE coverage > 0", SILENT_AFTER))
+    last, problems = {}, []
+    try:
+        with db() as conn:
+            for name, sql, limit in checks:
+                last[name] = conn.execute(sql).fetchone()["ts"]
+                since = max(parse_ts(last[name]), STARTED) if last[name] else STARTED
+                if now - since > limit:
+                    problems.append(f"{name}: nothing since {last[name] or 'the start'}")
+    except sqlite3.Error as e:
+        problems.append("database: " + short_error(e))
+    return not problems, {"status": "error" if problems else "ok", "problems": problems, "last": last}
+
+
 def query_station(days=7):
     now = datetime.now(timezone.utc)
     since, slots_due = iso(now - timedelta(days=days)), days * 24 * 60 // INTERVAL_MIN
@@ -860,7 +888,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return self.wfile.write(data.encode())
         if url.path == "/healthz":
-            return self._send(200, {"status": "ok"})
+            ok, details = health()
+            return self._send(200 if ok else 503, details)
         self._send(404, {"error": "not found"})
 
     def do_POST(self):

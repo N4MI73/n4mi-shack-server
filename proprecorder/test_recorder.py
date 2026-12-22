@@ -168,6 +168,30 @@ class Database(unittest.TestCase):
         self.assertEqual((slot["quality"], slot["sfi"], slot["model_version"], slot["inputs"]), ("inputs_error", 84, None, None))
         self.assertEqual((band["propmon_status"], band["area_senders"]), ("fair", 5))
 
+    def test_health(self):
+        rec.init_db()
+        start, saved, rec.FEED_ON = rec.STARTED, (rec.STARTED, rec.FEED_ON), True
+        at = lambda minutes: rec.health(start + timedelta(minutes=minutes))
+        names = lambda minutes: [p.split(":")[0] for p in at(minutes)[1]["problems"]]
+        try:
+            self.assertTrue(at(39)[0])                                   # just started, nothing recorded yet
+            self.assertEqual(names(41), ["recording"])                  # never began
+            self.assertEqual(names(121), ["recording", "pskreporter_query", "live_feed"])
+            with rec.db() as c:
+                c.execute("INSERT INTO slots (ts, pskr_error) VALUES (?, 'down')", (rec.iso(start + timedelta(minutes=300)),))
+                c.execute("INSERT INTO feed_slots (ts, coverage) VALUES (?, 0.4)", (rec.iso(start + timedelta(minutes=290)),))
+            self.assertEqual(names(310), ["pskreporter_query"])         # recording, but the query keeps failing
+            with rec.db() as c:
+                c.execute("UPDATE slots SET pskr_error = NULL"); c.execute("UPDATE feed_slots SET coverage = 0")
+            self.assertEqual(names(310), ["live_feed"])                 # connected but silent
+            rec.FEED_ON = False
+            self.assertTrue(at(310)[0])                                  # a feed switched off on purpose is fine
+            self.assertEqual(names(345), ["recording"])                 # stopped later
+            os.remove(rec.DB_PATH)
+            self.assertEqual(names(310), ["database"])                  # no tables: reported, not a crash
+        finally:
+            rec.STARTED, rec.FEED_ON = saved
+
     def test_new_entries_are_not_converted(self):
         rec.init_db()
         row, _ = rec.validate_sweep({"ts": "2026-12-22T15:00:00Z", "band": "20m", "mode": "FT8", "heard": "DX", "region": "Japan"})
