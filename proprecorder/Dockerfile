@@ -10,7 +10,7 @@ WORKDIR /app
 
 RUN pip install --no-cache-dir paho-mqtt==2.2.0
 
-COPY recorder.py feed.py index.html ./
+COPY recorder.py feed.py counts.py suggest.py regions.json sweep_rules.json index.html ./
 
 ENV PYTHONUNBUFFERED=1
 

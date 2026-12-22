@@ -1,0 +1,243 @@
+"""Offline checks for the recorder: python -m unittest test_recorder -v
+No network; the database is a temporary file."""
+
+import csv
+import io
+import json
+import os
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from xml.etree import ElementTree
+
+_tmp = tempfile.mkdtemp()
+os.environ["DB_PATH"] = os.path.join(_tmp, "t.db")
+import recorder as rec                      # noqa: E402
+from feed import FLUSH_DELAY_SEC, GridFeed  # noqa: E402
+from suggest import parse, suggest, windows  # noqa: E402
+
+UTC = timezone.utc
+T0 = int(datetime(2026, 12, 22, 15, 0, tzinfo=UTC).timestamp())
+# sender, sender grid, receiver, receiver grid, mode, Hz
+SPOTS = [
+    ("G4ABC", "IO91WM", "N4MI", "EM83AB", "FT8", 14074000), ("G4ABC", "IO91WM", "W4XYZ", "EM83CD", "FT8", 14074100),
+    ("G4ABC", "IO91", "N4MI", "EM83AB", "FT4", 14080000), ("JA1AAA", "PM95", "W4XYZ", "EM83CD", "FT8", 14074500),
+    ("K1ABC", "FN42", "W4XYZ", "EM83CD", "CW", 14030000), ("N0LOC", "", "W4XYZ", "EM83CD", "FT8", 14074500),
+    ("PY2AAA", "GG66", "N4MI", "EM83AB", "RTTY", 14080000), ("VK3AAA", "QF22", "N4MI/P", "EM83AB", "FT8", 28074000),
+]
+
+
+def new_feed(**kw):
+    return GridFeed(["EM83", "EM73"], rec.band_of, rec.grid_to_latlon, rec.km_between, rec.dist_bin, 5, rec.REGIONS.of, **kw)
+
+
+def query_xml():
+    root = ElementTree.Element("r")
+    for i, (sc, sl, rc, rl, md, f) in enumerate(SPOTS):
+        ElementTree.SubElement(root, "receptionReport", senderCallsign=sc, senderLocator=sl, receiverCallsign=rc,
+                               receiverLocator=rl, mode=md, frequency=str(f), flowStartSeconds=str(T0 + i))
+    return root
+
+
+class Counting(unittest.TestCase):
+    def test_query_and_feed_agree(self):
+        agg, used, _ = rec.aggregate_reports(query_xml(), datetime.fromtimestamp(T0, UTC), datetime.fromtimestamp(T0 + 900, UTC))
+        f = new_feed()
+        for i, (sc, sl, rc, rl, md, hz) in enumerate(SPOTS):
+            self.assertTrue(f.add_spot(dict(sq=i, sc=sc, sl=sl, rc=rc, rl=rl, md=md, f=hz, t=T0 + i), now=T0 + 60))
+        rows, n, _ = f.take(T0, T0 + 3000)
+        self.assertEqual((used, n), (len(SPOTS), len(SPOTS)))
+        for band in ("20m", "10m"):
+            q, g = agg[band], rows["EM83"][band]
+            for a, b in (("area_receivers", "receivers"), ("area_senders", "senders"), ("bins", "bins"), ("area_maxkm", "maxkm"),
+                         ("area_cw", "cw"), ("area_detail", "detail"), ("who", "who")):
+                self.assertEqual(q[a], g[b], (band, a))
+        self.assertEqual(json.loads(agg["20m"]["area_detail"]),
+                         {"CW": {"NA-E": 1}, "FT4": {"EU-W": 1}, "FT8": {"??": 1, "EU-W": 1, "JA": 1}, "other": {"SA-S": 1}})
+        self.assertEqual(json.loads(agg["10m"]["own_detail"]), {"FT8": {"OC": 1}})   # N4MI/P counts as own
+
+    def test_regions(self):
+        for loc, want in {"EM83": "NA-E", "EN52": "NA-C", "DM43": "NA-W", "CN89": "NA-W", "DO33": "NA-W", "BP51": "NA-N",
+                          "EL96": "NA-E", "EL09": "NA-C", "EL83": "CAR", "FK68": "CAR", "FJ08": "CAM", "FK30": "SA-N",
+                          "GG66": "SA-S", "GF05": "SA-S", "IO91": "EU-W", "JN45": "EU-W", "JN58": "EU-C", "JO62": "EU-C",
+                          "JO20": "EU-W", "JO65": "EU-N", "KP20": "EU-N", "KO85": "EU-C", "KM18": "EU-C", "KM72": "AS-SW",
+                          "KN41": "AS-SW", "JM56": "AF-N", "JM75": "EU-W", "IL18": "AF-N", "KG33": "AF-S", "LL75": "AS-SW",
+                          "MO05": "AS-R", "MN83": "AS-C", "ML88": "AS-S", "MK83": "AS-S", "OK03": "AS-SE", "PK04": "AS-SE",
+                          "OL72": "AS-E", "OM89": "AS-E", "PM37": "AS-E", "PM95": "JA", "PN35": "AS-E", "PN53": "AS-R", "QN03": "JA",
+                          "PN73": "AS-R", "BL11": "OC", "QF56": "OC", "RF80": "OC"}.items():
+            self.assertEqual(rec.REGIONS.of(loc, rec.grid_to_latlon(loc)), want, loc)
+        self.assertEqual(len(rec.REGIONS.ids), 21)
+        self.assertEqual(rec.REGIONS.of("", None), "??")
+
+
+class FeedSilence(unittest.TestCase):
+    def run_feed(self, quiet_from, quiet_to, until):
+        f = new_feed()
+        f._up_since = f._last_msg = T0 - 3600
+        for t in range(T0 - 3600, until, 10):
+            if not quiet_from <= t < quiet_to:
+                f.heard_something(t)
+        return f
+
+    def test_silence_lowers_coverage(self):
+        end = T0 + 900 + FLUSH_DELAY_SEC
+        self.assertEqual(self.run_feed(0, 0, end).coverage(T0, end), 1.0)
+        self.assertEqual(self.run_feed(T0 - 600, end + 600, end).coverage(T0, end), 0.0)        # still silent
+        self.assertAlmostEqual(self.run_feed(T0 - 600, T0 + 750, end).coverage(T0, end), 0.5, 2)  # came back half way
+        self.assertEqual(self.run_feed(T0, T0 + 120, end).coverage(T0, end), 1.0)               # a short pause is normal
+
+    def test_disconnect_during_silence_not_counted_twice(self):
+        f = self.run_feed(T0 + 300, T0 + 9999, T0 + 600)
+        end = T0 + 900 + FLUSH_DELAY_SEC
+        with f._lock:
+            f._note_silence(T0 + 900); f._up.append((f._up_since, T0 + 900)); f._up_since = None
+        self.assertAlmostEqual(f.coverage(T0, end), 300 / 1500, 1)
+
+
+class Database(unittest.TestCase):
+    def setUp(self):
+        if os.path.exists(rec.DB_PATH):
+            os.remove(rec.DB_PATH)
+
+    def test_upgrade_old_database(self):
+        c = sqlite3.connect(rec.DB_PATH)
+        c.executescript(rec.SCHEMA)    # base tables, without NEW_COLUMNS
+        slots = ["2026-12-17T%02d:%02d:00Z" % (h, m) for h in (16, 17) for m in (0, 15, 30, 45)]
+        for i, ts in enumerate(slots):
+            c.execute("INSERT INTO feed_slots VALUES (?,1,?,'EM83',NULL)", (ts, 0 if 3 <= i <= 5 else 900))
+        for ts, text in (("2026-12-21T19:49:00Z", "AF-South, EU-West, NA-East-Central-West, SA-North"),
+                         ("2026-12-21T19:50:00Z", "NA-East (one station)"), ("2026-12-21T19:51:00Z", "EU, SA"),
+                         ("2026-12-01T19:51:00Z", "EU-West")):
+            c.execute("INSERT INTO sweeps (ts, band, mode, heard, region, created) VALUES (?,'20m','FT8','DX',?,'x')", (ts, text))
+        c.commit(); c.close()
+        rec.init_db(); rec.init_db()       # twice: the upgrade must be repeatable
+        with rec.db() as c:
+            self.assertEqual([r["coverage"] for r in c.execute("SELECT coverage FROM feed_slots ORDER BY ts")],
+                             [1, 1, 0.5, 0, 0, 0, 0.5, 1])
+            self.assertEqual([r["regions"] for r in c.execute("SELECT regions FROM sweeps ORDER BY id")],
+                             ["AF-S,EU-W,NA-E,NA-C,NA-W,SA-N", "NA-E", None, None])
+
+    def record(self, **fail):
+        now = datetime.now(UTC).replace(second=0, microsecond=0)
+        pm = {"model_version": "m1", "source": "hamqsl", "summary": "x", "ratings_available": True,
+              "solar": {"sfi": 84, "k_index": 1, "bz": -1.5}, "geomagnetic": {"penalty": 1.0, "kp_recent": [{"time": "t", "kp": 1.33}]},
+              "noaa_scales": {"current": {"R": {"scale": 0}}, "past_24h": {}, "forecast": ["big"]},
+              "sun": {"sunrise": rec.iso(now - timedelta(hours=3)), "sunset": rec.iso(now + timedelta(hours=7))},
+              "bands": [{"band": "20m", "status": "fair", "tod": "day"}]}
+        pm.update(fail.get("pm", {}))
+        saved = rec.fetch_propmon, rec.http_get, rec.fetch_pskreporter
+        rec.fetch_propmon = lambda: pm
+        rec.http_get = lambda *a: b"<solar><solardata><updated>u</updated><calculatedconditions/></solardata></solar>"
+
+        def psk(a, b):
+            if fail.get("psk"):
+                raise OSError("down")
+            return rec.aggregate_reports(query_xml(), datetime.fromtimestamp(T0, UTC), datetime.fromtimestamp(T0 + 900, UTC))
+        rec.fetch_pskreporter = psk
+        try:
+            rec.record_slot(now)
+        finally:
+            rec.fetch_propmon, rec.http_get, rec.fetch_pskreporter = saved
+        with rec.db() as c:
+            return dict(c.execute("SELECT * FROM slots").fetchone()), dict(c.execute("SELECT * FROM band_slots WHERE band='20m'").fetchone())
+
+    def test_slot_contents(self):
+        rec.init_db()
+        slot, band = self.record()
+        self.assertEqual((slot["model_version"], slot["quality"], slot["region_version"]), ("m1", "", rec.REGIONS.version))
+        inputs = json.loads(slot["inputs"])
+        self.assertEqual(inputs["solar"]["bz"], -1.5)
+        self.assertNotIn("forecast", inputs["noaa"])
+        self.assertEqual(band["area_rx"], "1,2")
+        self.assertIn("suggestions", rec.query_suggestions())
+        self.assertTrue(rec.query_suggestions()["suggestions"])
+        st = rec.query_station()
+        self.assertEqual([r["call"] for r in st["home_receivers"]], ["N4MI", "N4MI/P", "W4XYZ"])
+
+    def test_failures_are_null_and_flagged(self):
+        rec.init_db()
+        slot, band = self.record(psk=True, pm={"ratings_available": False})
+        self.assertEqual(slot["quality"], "ratings_unavailable,pskr_missing")
+        self.assertIsNone(band["propmon_status"]); self.assertIsNone(band["area_senders"])
+        self.assertIsNone(band["area_detail"]); self.assertIsNone(band["area_rx"])
+
+    def test_feed_slot_and_export(self):
+        rec.init_db(); self.record()
+        f = new_feed(); f._up_since = f._last_msg = T0 - 60
+        for i, (sc, sl, rc, rl, md, hz) in enumerate(SPOTS):
+            f.add_spot(dict(sq=i, sc=sc, sl=sl, rc=rc, rl=rl, md=md, f=hz, t=T0 + i), now=T0 + 60)
+        for t in range(T0, T0 + 1500, 60):
+            f.heard_something(t)
+        rec.write_feed_slot(f, T0, T0 + 1500)
+        rows = list(csv.reader(io.StringIO(rec.export_csv())))
+        heads = [r[0] for r in rows if r and r[0]]
+        self.assertEqual([h for h in heads if h in ("sweeps", "grid_slots", "feed_slots", "slot_inputs", "receivers", "station_log")],
+                         ["sweeps", "grid_slots", "feed_slots", "slot_inputs", "receivers", "station_log"])
+        with rec.db() as c:
+            r = c.execute("SELECT * FROM grid_band_slots WHERE grid='EM83' AND band='20m'").fetchone()
+            self.assertEqual((r["senders"], r["rx"]), (5, "1,2"))
+            self.assertEqual(c.execute("SELECT COUNT(*) n FROM receivers").fetchone()["n"], 3)
+            self.assertEqual(c.execute("SELECT detail FROM grid_band_slots WHERE grid='EM73' AND band='20m'").fetchone()["detail"], "{}")
+
+
+class Sweeps(unittest.TestCase):
+    def check(self, ok, **kw):
+        row, err = rec.validate_sweep(dict({"ts": "2026-12-22T15:00:00Z", "band": "20m", "mode": "FT8", "heard": "DX"}, **kw))
+        self.assertEqual(err is None, ok, err)
+        return row
+
+    def test_rules(self):
+        self.check(True)                                    # the old form's fields still work
+        r = self.check(True, act_na="Heavy", act_dx="Light", regions=["JA", "EU-W"], worked=["JA"], contest=True)
+        self.assertEqual((r["regions"], r["worked"], r["contest"]), ("EU-W,JA", "JA", 1))
+        self.check(False, act_na="Heavy", act_dx="None")     # that means NA only
+        self.check(False, regions=["XX"]); self.check(False, regions=[], worked=["JA"]); self.check(False, regions="JA")
+        self.check(False, band="30m", contest=True); self.check(False, act_all="Light")
+        self.check(False, mode="SSB", band="30m"); self.check(False, heard="Nothing", regions=["JA"])
+        r = self.check(True, mode="SSB", heard="Nothing", inferred=True)
+        self.assertEqual(r["inferred"], 1)
+        self.check(False, inferred=True); self.check(False, mode="SSB", heard="DX", inferred=True)
+
+
+class Suggestions(unittest.TestCase):
+    RISE, SET = parse("2026-12-22T12:33:00Z"), parse("2026-12-22T22:27:00Z")
+
+    def go(self, now, sweeps=()):
+        return suggest(parse(now), self.RISE, self.SET, list(sweeps), rec.SWEEP_RULES)
+
+    def test_windows_tile_the_day(self):
+        w = windows(self.RISE, self.SET, parse("2026-12-22T15:00:00Z"))
+        for a, b in (("dawn", "morning"), ("morning", "afternoon"), ("afternoon", "dusk"), ("dusk", "evening"), ("evening", "late_night")):
+            self.assertEqual(w[a][1][1], w[b][1][0])
+        self.assertEqual(w["late_night"][1][1], w["dawn"][2][0])
+
+    def test_daytime(self):
+        s = self.go("2026-12-22T15:00:00Z")
+        self.assertLessEqual(len(s), 4)
+        self.assertEqual((s[0]["id"], s[0]["now"]), ("low-sfi-day@2026-12-22", True))
+        self.assertIn("wfd-low-bands", " ".join(x["id"] for x in s))
+
+    def test_ticked_off_then_rested(self):
+        sw = [{"ts": "2026-12-22T14:00:00Z", "band": b, "mode": "FT8"} for b in ("15m", "12m", "10m")]
+        s = {x["id"]: x for x in self.go("2026-12-22T15:00:00Z", sw)}
+        self.assertTrue(s["low-sfi-day@2026-12-22"]["done"])
+        sw = [{"ts": f"2026-12-{d}T14:00:00Z", "band": b, "mode": "FT8"} for d in (15, 16, 17, 18, 19, 20) for b in ("15m", "12m", "10m")]
+        ids = " ".join(x["id"] for x in self.go("2026-12-22T15:00:00Z", sw))
+        self.assertNotIn("low-sfi-day", ids); self.assertNotIn("high-bands-day", ids)
+
+    def test_campaign_ends(self):
+        self.assertNotIn("campaign", [x["kind"] for x in self.go("2027-01-25T15:00:00Z")])
+
+    def test_no_band_twice_at_once(self):
+        for h in range(24):
+            seen = []
+            for x in self.go(f"2026-12-22T{h:02d}:20:00Z"):
+                for b in x["bands"]:
+                    for y in seen:
+                        self.assertFalse(y[0] == b and y[1] < x["end"] and x["start"] < y[2], (h, x["id"], b))
+                    seen.append((b, x["start"], x["end"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,4 +1,4 @@
-# Propagation Recorder -- docker-compose.yml (temporary comparison tool)
+# Propagation Recorder -- docker-compose.yml
 #
 # Deployed via the NAS Portainer (http://192.168.6.29:9000), environment n4misrv:
 #   Stacks -> Add stack -> Repository
@@ -12,7 +12,8 @@
 #
 # Every 15 minutes it records PropMon's band ratings, HamQSL's global ratings
 # and what PSKReporter receivers in grid EM83 actually heard, and keeps Dan's
-# manual band sweeps. Page: http://192.168.6.30:8088/
+# manual band sweeps and station log. Page (tabs #now, #sweeps, #accuracy,
+# #station): http://192.168.6.30:8088/
 #
 # The image is built on GitHub by .github/workflows/build-images.yml and pulled
 # from ghcr.io. Update: change code on GitHub, wait for the green "Build images"
@@ -26,8 +27,9 @@
 # more than one every 5), and since 2026-12-13 one long-lived connection to
 # mqtt.pskreporter.info:1884 (MQTT over TLS, read-only live feed; HSA-039).
 #
-# Removal when the comparison is done: delete the stack, then the
-# /srv/docker/proprecorder folder (export the CSV first if wanted).
+# Permanent since 2026-12-20 (HSA-043): the history can't be collected again,
+# so export the CSV before ever deleting the folder above. Database upgrades
+# only add columns and tables; the previous image runs on an upgraded database.
 
 services:
   proprecorder:
