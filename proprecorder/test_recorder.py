@@ -54,8 +54,12 @@ class Counting(unittest.TestCase):
                          ("area_cw", "cw"), ("area_detail", "detail"), ("who", "who")):
                 self.assertEqual(q[a], g[b], (band, a))
         self.assertEqual(json.loads(agg["20m"]["area_detail"]),
-                         {"CW": {"NA-E": 1}, "FT4": {"EU-W": 1}, "FT8": {"??": 1, "EU-W": 1, "JA": 1}, "other": {"SA-S": 1}})
+                         {"CW": {"NA-E": 1}, "FT4": {"EU-W": 1}, "FT8": {"??": 1, "EU-W": 1, "JA": 1}, "RTTY": {"SA-S": 1}})
         self.assertEqual(json.loads(agg["10m"]["own_detail"]), {"FT8": {"OC": 1}})   # N4MI/P counts as own
+
+    def test_mode_names(self):
+        from counts import mode_name
+        self.assertEqual([mode_name(m) for m in ("ft8", " JS8 ", "", None, "X" * 40)], ["FT8", "JS8", "other", "other", "X" * 12])
 
     def test_regions(self):
         for loc, want in {"EM83": "NA-E", "EN52": "NA-C", "DM43": "NA-W", "CN89": "NA-W", "DO33": "NA-W", "BP51": "NA-N",

@@ -121,7 +121,7 @@
     <h2>LOG A BAND SWEEP</h2>
     <div class="row">
       <span class="seg" id="sw-mode"><button type="button" data-v="FT8">FT8</button><button type="button" data-v="SSB">SSB</button></span>
-      <label>Time <input type="datetime-local" id="sw-time"></label>
+      <label>Time <input type="datetime-local" max="2099-12-31T23:59" id="sw-time"></label>
       <button type="button" id="sw-now">Now</button>
       <label>Antenna <input type="text" id="sw-ant" size="10" maxlength="30" list="ants"></label>
       <datalist id="ants"><option>EFHW</option><option>Hexbeam</option></datalist>
@@ -151,7 +151,7 @@
   <section>
     <h2>STATION LOG</h2>
     <div class="row" id="log-form">
-      <label>From <input type="datetime-local" id="log-time"></label>
+      <label>From <input type="datetime-local" max="2099-12-31T23:59" id="log-time"></label>
       <label>Type <select id="log-kind"></select></label>
       <input type="text" id="log-note" maxlength="300" size="40" placeholder="e.g. Hexbeam up; used for 20m-10m from now on" aria-label="What changed">
       <button type="button" class="primary" id="log-save">Add</button><span id="log-msg" class="status" role="status"></span>
@@ -453,7 +453,7 @@ async function post(url, body, msgId) {
 async function saveSweep() {
   const msg = $('sw-msg'), local = $('sw-time').value;
   const fail = t => { msg.textContent = t; msg.className = 'status err'; };
-  if (!local) return fail('Set the time first.');
+  if (!local || isNaN(new Date(local))) return fail('Set the time first: that date or time is not complete.');
   const ts = new Date(local).toISOString(), antenna = $('sw-ant').value, items = [];
   dropOldSuggestion(Date.parse(ts));
   for (const band of BANDS_SWEEP) {
@@ -487,7 +487,7 @@ function renderSuggestions(d) {
     c.appendChild(el('span', { class: 'mono' }, s.bands.map(b => b + (s.bands_done.includes(b) ? '✓' : '')).join(' ') + ' · ' + s.modes.join(' + ')));
     c.appendChild(el('span', { class: 'muted' }, s.reason));
     if (s.now && !s.done) {
-      const b = el('button', { type: 'button', class: 'primary' }, 'Log this sweep');
+      const b = el('button', { type: 'button', class: 'primary' }, 'Start this sweep');
       b.addEventListener('click', () => { SUGGESTION = s; setNow(); drawForm(); $('form').scrollIntoView({ behavior: 'smooth' }); });
       c.appendChild(b);
     }
@@ -567,7 +567,7 @@ async function loadStation() {
 }
 async function saveLog() {
   const v = $('log-time').value, m = $('log-msg');
-  if (!v) { m.textContent = 'Set the date first.'; m.className = 'status err'; return; }
+  if (!v || isNaN(new Date(v))) { m.textContent = 'Set the date first: that date or time is not complete.'; m.className = 'status err'; return; }
   const j = await post('/api/station_log', { ts: new Date(v).toISOString(), kind: $('log-kind').value, note: $('log-note').value }, 'log-msg');
   if (j) { m.textContent = 'Added.'; m.className = 'status good'; $('log-note').value = ''; delete $('log-time').dataset.typed; loadStation(); }
 }
