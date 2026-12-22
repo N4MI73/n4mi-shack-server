@@ -4,8 +4,10 @@ Counting shared by the EM83 query (recorder.py) and the live feed (feed.py)
 
 One BandCount per 15-minute slot, grid and band, so both sources count the
 same way (HSA-043, 2026-12-22). Besides the original counts it keeps:
-  - detail: unique senders per mode group and region, {"FT8": {"EU-W": 5}}.
-    Modes are counted separately, so a station heard on FT8 and FT4 is in both.
+  - detail: unique senders per mode and region, {"FT8": {"EU-W": 5}}. Modes are
+    counted separately, so a station heard on FT8 and FT4 is in both. Modes keep
+    the name PSKReporter gives them; the first slots (2026-12-22) lumped
+    everything except FT8, FT4 and CW together as "other".
   - receivers: who was listening (callsign -> locator), because "nothing
     heard" means little without knowing how many receivers were reporting.
 
@@ -17,12 +19,10 @@ Senders with no locator, or outside every region, count under "??".
 import json
 
 UNKNOWN = "??"
-MODE_GROUPS = ("FT8", "FT4", "CW")      # anything else is "other"
 
 
-def mode_group(mode):
-    m = str(mode or "").strip().upper()
-    return m if m in MODE_GROUPS else "other"
+def mode_name(mode):
+    return str(mode or "").strip().upper()[:12] or "other"
 
 
 class Regions:
@@ -58,7 +58,7 @@ class BandCount:
         self.receivers = {}     # callsign -> locator (first 6 characters)
         self.senders = {}       # callsign -> longest km (-1 = distance unknown)
         self.cw = set()
-        self.modes = {}         # mode group -> {callsign: region}
+        self.modes = {}         # mode -> {callsign: region}
         self.own = {}           # senders heard by MYCALL -> longest km
         self.own_modes = {}
 
@@ -77,7 +77,7 @@ class BandCount:
     def add(self, sender, receiver, rx_loc, km, mode, region, own=False):
         if len(rx_loc) > len(self.receivers.get(receiver, "")):
             self.receivers[receiver] = rx_loc[:6]
-        group = mode_group(mode)
+        group = mode_name(mode)
         self._km(self.senders, sender, km)
         self._mode(self.modes, group, sender, region)
         if group == "CW":
