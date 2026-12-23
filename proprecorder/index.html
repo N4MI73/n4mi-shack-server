@@ -71,6 +71,21 @@
   .save { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0; border-top: 1px solid var(--border); }
   td.wrap { white-space: normal; min-width: 260px; }
   .tall { max-height: 520px; overflow: auto; }
+  /* Big picture tab */
+  #pic-short { font-size: 19px; line-height: 1.5; margin: 4px 0 0; max-width: 75ch; }
+  .prose { max-width: 75ch; line-height: 1.6; margin: 0; }
+  .points { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; max-width: 80ch; }
+  .points b { display: block; font-weight: 600; margin-bottom: 2px; }
+  .ev { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .ev.strong { color: var(--good); } .ev.thin { color: var(--fair); }
+  .two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); align-items: start; }
+  #hours { display: grid; grid-template-columns: 42px repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 560px; font-size: 12px; color: var(--muted); }
+  #hours .c { height: 32px; border-radius: 3px; position: relative; }
+  #hours .few { border: 1px dashed var(--border); }
+  #hours .c i { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #000; background: var(--good); }
+  #hours .c i.no { background: #fff; }
+  #hours .hr { white-space: nowrap; padding-top: 4px; }
+  #hours .nowmark { height: 4px; border-radius: 2px; background: var(--fair); }
   /* Tooltips: hover, keyboard focus, tap (labels) or hold (buttons) */
   [data-tip]:not(button):not(select):not(input) { cursor: help; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
   h2[data-tip]::after { content: ' ⓘ'; color: var(--muted); font-family: system-ui, sans-serif; }
@@ -86,12 +101,43 @@
   <span id="status" class="status muted"></span>
 </header>
 <nav role="tablist" aria-label="Recorder pages">
+  <button role="tab" id="tab-picture" data-tab="picture" data-tip="tab_picture" aria-controls="panel-picture">Big picture</button>
   <button role="tab" id="tab-now" data-tab="now" data-tip="tab_now" aria-controls="panel-now">Now</button>
   <button role="tab" id="tab-sweeps" data-tab="sweeps" data-tip="tab_sweeps" aria-controls="panel-sweeps">Sweeps</button>
   <button role="tab" id="tab-accuracy" data-tab="accuracy" data-tip="tab_accuracy" aria-controls="panel-accuracy">Accuracy</button>
   <button role="tab" id="tab-station" data-tab="station" data-tip="tab_station" aria-controls="panel-station">Station and data</button>
 </nav>
 <main>
+ <div class="panel" id="panel-picture" role="tabpanel" aria-labelledby="tab-picture" hidden>
+  <section>
+    <div class="row" style="justify-content:space-between"><h2 data-tip="picture" style="margin:0">THE BIG PICTURE: <span id="pic-span"></span></h2>
+      <span class="seg" id="pic-days"><button type="button" data-v="7">7 days</button><button type="button" data-v="14">14 days</button><button type="button" data-v="30">30 days</button></span></div>
+    <p id="pic-short"></p>
+    <p class="muted" id="pic-cond" style="margin:6px 0 0"></p>
+  </section>
+  <section>
+    <h2 data-tip="hours">WHEN EACH BAND CARRIES DX</h2>
+    <div class="legend">
+      <span>DX heard near you:</span>
+      <span><span class="sw" style="background:rgba(0,212,255,.08)"></span>never</span>
+      <span><span class="sw" style="background:rgba(0,212,255,.54)"></span>half the time</span>
+      <span><span class="sw" style="background:rgb(0,212,255)"></span>always</span>
+      <span><span class="sw" style="border:1px dashed var(--muted)"></span><span data-tip="few">too few listening</span></span>
+      <span><span class="sw" style="background:var(--good);border-radius:50%;width:10px"></span><span data-tip="ssb_yes">your SSB check heard DX</span></span>
+      <span><span class="sw" style="background:#fff;border-radius:50%;width:10px"></span><span data-tip="ssb_no">SSB checked, no DX</span></span>
+      <span><span class="sw" style="background:var(--fair);height:4px"></span>this hour</span>
+    </div>
+    <div class="chart-wrap"><div id="hours"></div></div>
+    <p class="note">Local time. Nearly all FT8, plus some WSPR; the dots are your own SSB sweeps.</p>
+  </section>
+  <section><h2 data-tip="means">WHAT IT MEANS FOR YOU</h2><ul class="points" id="pic-points"></ul></section>
+  <div class="two">
+    <section><h2 data-tip="change">WHAT CHANGED</h2><p class="prose" id="pic-change"></p><div id="pic-bell"></div></section>
+    <section><h2 data-tip="unknown">WHAT WE DON'T KNOW YET</h2><ul class="prose" id="pic-unknown" style="padding-left:18px"></ul>
+      <div id="pic-score-box" style="margin-top:16px"><h2 data-tip="score">PROPMON AND HAMQSL</h2><p class="prose" id="pic-score"></p></div></section>
+  </div>
+ </div>
+
  <div class="panel" id="panel-now" role="tabpanel" aria-labelledby="tab-now" hidden>
   <section>
     <h2 data-tip="sources">SOURCES</h2>
@@ -148,6 +194,12 @@
     <h2 data-tip="summary">HOW WELL DOES EACH RATING MATCH?</h2>
     <div class="table-wrap"><table id="summary"></table></div>
     <p class="muted" style="font-size:12px;margin:6px 0 0">Median DX stations heard per 15-minute slot, by PropMon's rating at the time, and the share of slots with at least one DX station. Slots with no receiver in the grid on that band are left out. If "good" and "fair" look the same for a band, its thresholds are worth a look.</p>
+  </section>
+  <section>
+    <h2 data-tip="score">PROPMON AND HAMQSL AGAINST YOUR SWEEPS</h2>
+    <p class="prose" id="score-text" style="margin-bottom:8px"></p>
+    <div class="table-wrap"><table id="score"></table></div>
+    <p class="note" id="score-note"></p>
   </section>
   <section>
     <h2 data-tip="disagree">WHERE PROPMON AND THE AIR DISAGREE</h2>
@@ -553,6 +605,82 @@ async function loadSweeps() {
   } catch (e) { offline(); }
 }
 
+// ---- Big picture tab ------------------------------------------------------
+let PIC_DAYS = 7;
+const hourName = h => new Date(2026, 0, 1, h % 24).toLocaleTimeString([], { hour: 'numeric' });
+async function loadPicture() {
+  const asked = PIC_DAYS;
+  let d; try { d = await getJson('/api/picture?days=' + asked); } catch (e) { return offline(); }
+  if (asked !== PIC_DAYS) return;      // another period was picked meanwhile
+  document.querySelectorAll('#pic-days button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === asked)));
+  if (d.note) { $('pic-short').textContent = d.note; return; }
+  const day = iso => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  $('pic-span').textContent = `${day(d.start)} – ${day(d.end)}`.toUpperCase();
+  $('pic-short').textContent = d.short; $('pic-cond').textContent = 'Conditions: ' + d.conditions;
+  const ul = $('pic-points'); ul.textContent = '';
+  for (const p of d.points) {
+    const li = el('li'); li.appendChild(el('b', {}, p.head)); li.appendChild(document.createTextNode(p.text));
+    li.appendChild(el('span', { class: 'ev ' + p.evidence, 'data-tip': 'ev_' + p.evidence }, p.evidence + ' evidence')); ul.appendChild(li);
+  }
+  if (!d.points.length) ul.appendChild(el('li', { class: 'muted' }, 'Nothing to say yet: too little was recorded in this period.'));
+  drawHours(d); $('pic-change').textContent = d.change; drawBell(d.changed);
+  const un = $('pic-unknown'); un.textContent = ''; d.unknown.forEach(x => un.appendChild(el('li', {}, x)));
+  if (!d.unknown.length) un.appendChild(el('li', {}, 'Nothing important is missing for this period.'));
+  $('pic-score-box').hidden = !d.scoreboard;
+  $('pic-score').textContent = d.scoreboard ? d.scoreboard + ' Details are on the Accuracy tab.' : '';
+}
+function drawHours(d) {
+  const box = $('hours'); box.textContent = '';
+  box.appendChild(el('div'));
+  for (let h = 0; h < 24; h++) box.appendChild(el('div', h === d.hour ? { class: 'nowmark' } : {}));
+  for (const r of d.grid) {
+    box.appendChild(el('div', { class: 'mono', style: 'line-height:32px;color:var(--text)' }, r.band));
+    r.hours.forEach(([n, share, ssb], h) => {
+      const when = `${r.band}, ${hourName(h)} to ${hourName(h + 1)}`;
+      let say = share === null ? `${when}\nToo few stations near you were listening to say.` : `${when}\nDX heard ${share}% of the time (${n} quarter hours).`;
+      if (ssb !== null) say += ssb ? '\nYou heard DX on SSB.' : '\nYou checked SSB and heard no DX.';
+      const c = el('div', { class: share === null ? 'c few' : 'c', role: 'img', 'aria-label': say, 'data-say': say, ...(share === null ? {} : { style: `background:rgba(0,212,255,${(0.08 + 0.92 * share / 100).toFixed(2)})` }) });
+      if (ssb !== null) c.appendChild(el('i', ssb ? {} : { class: 'no' }));
+      box.appendChild(c);
+    });
+  }
+  box.appendChild(el('div'));
+  for (let h = 0; h < 24; h += 3) box.appendChild(el('div', { class: 'hr', style: 'grid-column:span 3' }, hourName(h)));
+}
+function drawBell(rows) {
+  const box = $('pic-bell'); box.textContent = ''; if (!rows.length) return;
+  const W = 460, L = 44, R = 60, H = rows.length * 28 + 24, x = p => L + p / 100 * (W - L - R);
+  const lg = el('div', { class: 'legend', style: 'margin:12px 0 4px' });
+  for (const [css, text] of [['border:2px solid var(--muted)', 'before'], ['background:var(--accent)', 'now']]) { const s = el('span'); s.appendChild(el('span', { class: 'sw', style: 'width:11px;height:11px;border-radius:50%;' + css })); s.appendChild(document.createTextNode(text)); lg.appendChild(s); }
+  lg.appendChild(el('span', {}, 'share of the day with DX heard')); box.appendChild(lg);
+  const svg = el('svg:svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', style: 'max-width:560px', role: 'img', 'aria-label': 'Daytime DX before and now: ' + rows.map(r => `${r.band} ${r.was}% to ${r.now}%`).join(', ') });
+  for (const p of [0, 50, 100]) { svg.appendChild(el('svg:line', { x1: x(p), x2: x(p), y1: 2, y2: H - 20, stroke: 'var(--border)' })); svg.appendChild(el('svg:text', { x: x(p), y: H - 5, 'text-anchor': 'middle' }, p + '%')); }
+  rows.forEach((r, i) => {
+    const y = 16 + i * 28, moved = Math.abs(r.now - r.was) >= 5;
+    svg.appendChild(el('svg:text', { x: 0, y: y + 4, style: 'fill:var(--text)' }, r.band));
+    svg.appendChild(el('svg:line', { x1: x(r.was), x2: x(r.now), y1: y, y2: y, stroke: 'var(--muted)', 'stroke-width': 2 }));
+    svg.appendChild(el('svg:circle', { cx: x(r.was), cy: y, r: moved ? 5 : 8, fill: 'var(--panel)', stroke: 'var(--muted)', 'stroke-width': 2 }));
+    svg.appendChild(el('svg:circle', { cx: x(r.now), cy: y, r: 5, fill: 'var(--accent)' }));
+    svg.appendChild(el('svg:text', { x: x(Math.max(r.was, r.now)) + 13, y: y + 4 }, r.was === r.now ? r.now + '%' : `${r.was}→${r.now}%`));
+  });
+  box.appendChild(svg);
+}
+
+// ---- Accuracy tab: scoreboard ---------------------------------------------
+async function loadScore() {
+  let d; try { d = await getJson('/api/scoreboard'); } catch (e) { return offline(); }
+  const t = table('score', ['Band', ['Checks', 'col_checks'], ['PropMon matched', 'col_matched'], ['HamQSL matched', 'col_matched'], ['PropMon too low / too high', 'col_off'], ['HamQSL too low / too high', 'col_off']]);
+  if (!d.all.n) emptyRow(t, 6, 'No full checks yet. Sweep FT8 and SSB on the same band to make one.');
+  for (const r of d.all.n ? [...d.bands, { ...d.all, band: 'All' }] : []) {
+    const tr = el('tr', r.band === 'All' ? { style: 'font-weight:600' } : {}), td = (x, c) => tr.appendChild(el('td', { class: 'mono' + (c ? ' ' + c : '') }, x));
+    const p = r.propmon, h = r.hamqsl, win = (a, b) => r.band !== 'All' && a.exact > b.exact ? 'match' : '';
+    td(r.band); td(r.n); td(`${p.exact} (${Math.round(100 * p.exact / r.n)}%)`, win(p, h)); td(`${h.exact} (${Math.round(100 * h.exact / r.n)}%)`, win(h, p));
+    td(`${p.low} / ${p.high}`); td(`${h.low} / ${h.high}`); t.appendChild(tr);
+  }
+  $('score-text').textContent = d.text || 'Too few full checks to compare them yet.';
+  $('score-note').textContent = `EFHW sweeps since ${new Date(d.since + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}, when PropMon's current thresholds began, against each rating as it stood at that time. 30m is left out: without phone it can't show GOOD. HamQSL is worldwide, gives one rating to each pair of bands, and knows only day and night.`;
+}
+
 // ---- Accuracy tab: condition windows --------------------------------------
 async function loadConditions() {
   let d; try { d = await getJson('/api/conditions'); } catch (e) { return offline(); }
@@ -625,6 +753,22 @@ async function saveLog() {
 // ---- Tooltips: one text per data-tip key ----------------------------------
 // Mouse: hover. Keyboard: focus. Tablet: tap a dotted label, or hold a button.
 const TIPS = {
+  tab_picture: 'What the bands have been doing lately, in plain words, and what that means for you.',
+  picture: 'What was really heard near you in this period. It describes the past days; it is not a forecast.\nThe words are written by fixed rules from the same numbers as the charts.',
+  hours: 'Read a row to see when a band is worth trying. The brighter the square, the more often DX was heard at that hour.\nPoint at or tap a square for its numbers.',
+  few: 'Fewer than two of the five nearby grids had a station listening, so nothing can be said. It does not mean the band was dead.',
+  ssb_yes: 'You logged an SSB sweep at this hour and heard DX.',
+  ssb_no: 'You logged an SSB sweep at this hour and heard no DX.',
+  means: '"DX heard" means that two or more nearby grids each heard at least three stations beyond 4,000 km. That is nearly all FT8, so SSB has its own line, from your sweeps.',
+  ev_strong: 'Based on at least five days and 100 quarter hours of listening for every band named.',
+  ev_moderate: 'Based on at least three days and 40 quarter hours, or on five or more of your own checks per band. Likely, not certain.',
+  ev_thin: 'Little to go on. Treat it as a hint; more sweeps or more days will firm it up.',
+  change: 'This period against the one just before it, for daytime. Changes smaller than 15 points are ignored.',
+  unknown: 'What this period\'s data can\'t tell you.',
+  score: 'Both ratings judged by the same sweeps. A full check needs FT8 and SSB on a band within 45 minutes, unless SSB alone settles it.',
+  col_checks: 'Full checks: sweeps that point to exactly one rating.',
+  col_matched: 'How often the rating was the same as what you heard. Green marks the better of the two on that band.',
+  col_off: 'Too low: the band was better than its rating. Too high: it was worse.',
   tab_now: 'What the recorder is seeing now: PropMon\'s ratings above what was heard, band by band.',
   tab_sweeps: 'Log what you hear on the bands, and see which sweeps would help most.',
   tab_accuracy: 'How often PropMon\'s ratings match what was heard, and which conditions are marked for a closer look.',
@@ -676,7 +820,7 @@ const TIPS = {
 (function tooltips() {
   const tip = el('div', { id: 'tip', role: 'tooltip', hidden: '' }); document.body.appendChild(tip);
   let owner = null, wait = 0, hold = 0, ended = 0, held = false, start = null;
-  const find = n => n && n.closest ? n.closest('[data-tip]') : null;
+  const find = n => n && n.closest ? n.closest('[data-tip], [data-say]') : null;
   function hide() { clearTimeout(wait); if (owner) owner.removeAttribute('aria-describedby'); owner = null; tip.hidden = true; }
   function show(node, text) {
     hide(); if (!text || !node.isConnected) return;
@@ -685,7 +829,7 @@ const TIPS = {
     tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
     tip.style.top = (r.bottom + h + 10 < innerHeight || r.top < h + 10 ? Math.min(r.bottom + 6, innerHeight - h - 8) : r.top - h - 6) + 'px';
   }
-  const showFor = n => show(n, TIPS[n.dataset.tip]);
+  const showFor = n => show(n, n.dataset.say || TIPS[n.dataset.tip]);
   document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const n = find(e.target); if (n === owner && n) return; hide(); if (n) wait = setTimeout(() => showFor(n), 350); });
   document.addEventListener('focusin', e => { const n = find(e.target); if (n && n.matches(':focus-visible') && !start) showFor(n); });
   document.addEventListener('focusout', () => { if (!start) hide(); });
@@ -713,11 +857,11 @@ const TIPS = {
   reach(document); new MutationObserver(list => list.forEach(m => m.addedNodes.forEach(n => { if (n.querySelectorAll) reach(n); }))).observe(document.body, { childList: true, subtree: true });
 })();
 
-// ---- Tabs: #now, #sweeps, #accuracy, #station (bookmarkable; last one remembered) ---------
-const TABS = ['now', 'sweeps', 'accuracy', 'station'];
+// ---- Tabs: #picture, #now, #sweeps, #accuracy, #station (bookmarkable; last one remembered) ---------
+const TABS = ['picture', 'now', 'sweeps', 'accuracy', 'station'];
 let TAB = null;
 function showTab(name) {
-  if (!TABS.includes(name)) name = 'now';
+  if (!TABS.includes(name)) name = 'picture';
   TAB = name;
   for (const t of TABS) {
     const on = t === name, b = $('tab-' + t);
@@ -730,7 +874,8 @@ function showTab(name) {
 function refresh() {
   load();   // the status line in the header needs it on every tab
   if (TAB === 'sweeps') loadSweeps();
-  if (TAB === 'accuracy') loadConditions();
+  if (TAB === 'accuracy') { loadConditions(); loadScore(); }
+  if (TAB === 'picture') loadPicture();
   if (TAB === 'station') loadStation();
 }
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) location.hash = b.dataset.tab; });
@@ -754,7 +899,8 @@ $('log-save').addEventListener('click', saveLog);
 $('days').addEventListener('change', load);
 $('dxkm').addEventListener('change', () => { if (DATA) { if (TAB === 'now') renderChart(); if (TAB === 'accuracy') renderSummary(); } });
 window.addEventListener('resize', () => { if (DATA && TAB === 'now') renderChart(); });
-showTab(location.hash.slice(1) || saved || 'now');
+document.querySelectorAll('#pic-days button').forEach(b => b.addEventListener('click', () => { PIC_DAYS = +b.dataset.v; loadPicture(); }));
+showTab(location.hash.slice(1) || saved || 'picture');
 setInterval(refresh, 5 * 60 * 1000);
 </script>
 </body>

@@ -34,7 +34,8 @@ Design notes:
     moved later. DX is 4000 km and beyond by default (DX_KM): that leaves out
     the continental US, Canada, Mexico, the Caribbean and Central America.
   - Counting is in counts.py, regions in regions.json, the Suggested sweeps
-    box in suggest.py and sweep_rules.json (which also holds the condition rules).
+    box in suggest.py, the Big picture tab's words in bigpicture.py, and
+    sweep_rules.json (which also holds the condition rules).
   - PSKReporter asks for queries no more often than every 5 minutes; this
     makes one every 15. Set PSKR_APPCONTACT (an email) so its operator can
     reach you if he needs to -- optional, left blank by default.
@@ -57,11 +58,13 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.etree import ElementTree
+from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-import conditions                       # noqa: E402  (these sit next to this file)
+import bigpicture                       # noqa: E402  (these sit next to this file)
+import conditions                       # noqa: E402
 from counts import BandCount, Regions   # noqa: E402
 from suggest import parse as parse_ts, suggest   # noqa: E402
 
@@ -74,6 +77,8 @@ DB_PATH = os.environ.get("DB_PATH", "/data/proprecorder.db")
 PROPMON_URL = os.environ.get("PROPMON_URL", "http://192.168.6.29:8076").rstrip("/")
 GRID = os.environ.get("GRID", "EM83")
 MYCALL = os.environ.get("MYCALL", "N4MI").upper()
+HOME_TZ = os.environ.get("HOME_TZ", "America/New_York")    # for "by day" and clock times on the Big picture tab
+SCOREBOARD_FROM = "2026-11-18"          # first full day of PropMon's current thresholds (model v3)
 DX_KM = int(os.environ.get("DX_KM", "4000"))
 PSKR_APPCONTACT = os.environ.get("PSKR_APPCONTACT", "").strip()
 PSKR_RPTLIMIT = int(os.environ.get("PSKR_RPTLIMIT", "10000"))
@@ -723,6 +728,57 @@ def query_conditions(days=60, now=None):
     return {"days": days, "windows": wins, "rules": [{k: r[k] for k in ("id", "title", "why")} for r in rules]}
 
 
+def feed_rows(conn, since, until):
+    """(ts, band, grids listening, grids with DX) for every complete feed slot."""
+    marks = ",".join("?" * len(bigpicture.BANDS))
+    return [tuple(r) for r in conn.execute(
+        f"SELECT g.ts, g.band, SUM(g.receivers > 0), SUM(g.d3 + g.d4 >= {bigpicture.DX_MIN}) FROM grid_band_slots g "
+        f"JOIN feed_slots f ON f.ts = g.ts WHERE g.ts > ? AND g.ts <= ? AND f.coverage >= 1 AND g.band IN ({marks}) "
+        "GROUP BY g.ts, g.band", (since, until, *bigpicture.BANDS))]
+
+
+def query_scoreboard(now=None):
+    """PropMon's and HamQSL's ratings against the EFHW sweeps they can both be judged by."""
+    now, checks = now or datetime.now(timezone.utc), []
+    with db() as conn:
+        sweeps = [dict(r) for r in conn.execute("SELECT ts, band, mode, heard, inferred FROM sweeps WHERE ts >= ? AND ts <= ? "
+                                                "AND UPPER(antenna) = 'EFHW'", (SCOREBOARD_FROM, iso(now)))]
+        for ts, band, rating in bigpicture.verdicts(sweeps):
+            t, near = parse_ts(ts), timedelta(minutes=INTERVAL_MIN)
+            rows = conn.execute("SELECT b.ts, b.propmon_status, b.hamqsl_day, b.hamqsl_night, s.sun_up FROM band_slots b "
+                                "JOIN slots s ON s.ts = b.ts WHERE b.band = ? AND b.ts BETWEEN ? AND ?",
+                                (band, iso(t - near), iso(t + near))).fetchall()
+            r = min(rows, key=lambda r: abs(parse_ts(r["ts"]) - t), default=None)
+            hamqsl = r and r["sun_up"] is not None and (r["hamqsl_day"] if r["sun_up"] else r["hamqsl_night"])
+            if r and r["propmon_status"] in bigpicture.RATING and hamqsl in bigpicture.RATING:
+                checks.append((band, rating, r["propmon_status"], hamqsl))
+    board = bigpicture.scoreboard(checks)
+    return dict(board, since=SCOREBOARD_FROM, text=bigpicture.scoreboard_text(board["all"]))
+
+
+def query_picture(days=7, now=None):
+    now, tz = now or datetime.now(timezone.utc), ZoneInfo(HOME_TZ)
+    start, earlier = iso(now - timedelta(days=days)), iso(now - timedelta(days=2 * days))
+    with db() as conn:
+        last = conn.execute("SELECT inputs FROM slots WHERE inputs IS NOT NULL ORDER BY ts DESC LIMIT 1").fetchone()
+        begun = conn.execute("SELECT MIN(ts) AS ts FROM feed_slots WHERE coverage >= 1").fetchone()["ts"]
+        begun = iso(parse_ts(begun) - timedelta(minutes=INTERVAL_MIN)) if begun else start      # a slot is stamped at its end
+        start, earlier = max(start, begun), max(earlier, begun)      # solar data goes back further; keep them in step
+        rows, before = feed_rows(conn, start, iso(now)), feed_rows(conn, earlier, start) if earlier < start else []
+        slots, slots_before = [[tuple(r) for r in conn.execute("SELECT sfi, k_index FROM slots WHERE ts > ? AND ts <= ?", w)]
+                               for w in ((start, iso(now)), (earlier, start))]
+        sweeps = [dict(r) for r in conn.execute("SELECT ts, band, mode, heard, inferred FROM sweeps WHERE ts > ? AND ts <= ?", (start, iso(now)))]
+        detail = conn.execute("SELECT MIN(ts) AS ts FROM slots WHERE region_version IS NOT NULL").fetchone()["ts"]
+        wins = conditions.query(conn, SWEEP_RULES["conditions"], now, 400)
+    sun = (json.loads(last["inputs"]).get("sun") or {}) if last else {}
+    if not (sun.get("sunrise") and sun.get("sunset")):
+        return {"note": "Waiting for sun times from PropMon (next quarter hour)."}
+    for s in sweeps:
+        s["hour"] = parse_ts(s["ts"]).astimezone(tz).hour
+    out = bigpicture.picture(rows, before, slots, slots_before, sweeps, wins, parse_ts(sun["sunrise"]), parse_ts(sun["sunset"]), tz, detail, now)
+    return dict(out, days=days, start=start, end=iso(now), hour=now.astimezone(tz).hour, scoreboard=query_scoreboard(now)["text"])
+
+
 STARTED = datetime.now(timezone.utc)
 STOPPED_AFTER = timedelta(minutes=40)    # a slot is due every 15 minutes
 SILENT_AFTER = timedelta(hours=2)        # rides out short outages of an internet source
@@ -913,6 +969,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, query_sweeps(30))
         if url.path == "/api/suggestions":
             return self._send(200, query_suggestions())
+        if url.path == "/api/picture":
+            days = {"14": 14, "30": 30}.get(qs.get("days", [""])[0], 7)
+            return self._send(200, query_picture(days))
+        if url.path == "/api/scoreboard":
+            return self._send(200, query_scoreboard())
         if url.path == "/api/conditions":
             return self._send(200, query_conditions())
         if url.path == "/api/station":
