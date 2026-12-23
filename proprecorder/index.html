@@ -71,38 +71,43 @@
   .save { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0; border-top: 1px solid var(--border); }
   td.wrap { white-space: normal; min-width: 260px; }
   .tall { max-height: 520px; overflow: auto; }
+  /* Tooltips: hover, keyboard focus, tap (labels) or hold (buttons) */
+  [data-tip]:not(button):not(select):not(input) { cursor: help; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+  h2[data-tip]::after { content: ' ⓘ'; color: var(--muted); font-family: system-ui, sans-serif; }
+  button[data-tip] { -webkit-touch-callout: none; touch-action: manipulation; }
+  #tip { position: fixed; z-index: 10; max-width: min(340px, calc(100vw - 16px)); background: #12283c; color: var(--text); border: 1px solid var(--accent); border-radius: 6px; padding: 8px 10px; font: 13px/1.45 Inter, system-ui, sans-serif; white-space: pre-line; pointer-events: none; }
 </style>
 </head>
 <body>
 <header>
   <h1>PROPAGATION RECORDER · <span id="grid">EM83</span></h1>
-  <label id="days-l">Show <select id="days"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
-  <label id="dxkm-l">DX = <select id="dxkm"><option value="2000">2,000 km+</option><option value="4000" selected>4,000 km+</option><option value="8000">8,000 km+</option></select></label>
+  <label id="days-l"><span data-tip="days">Show</span> <select id="days"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
+  <label id="dxkm-l"><span data-tip="dxkm">DX</span> = <select id="dxkm"><option value="2000">2,000 km+</option><option value="4000" selected>4,000 km+</option><option value="8000">8,000 km+</option></select></label>
   <span id="status" class="status muted"></span>
 </header>
 <nav role="tablist" aria-label="Recorder pages">
-  <button role="tab" id="tab-now" data-tab="now" aria-controls="panel-now">Now</button>
-  <button role="tab" id="tab-sweeps" data-tab="sweeps" aria-controls="panel-sweeps">Sweeps</button>
-  <button role="tab" id="tab-accuracy" data-tab="accuracy" aria-controls="panel-accuracy">Accuracy</button>
-  <button role="tab" id="tab-station" data-tab="station" aria-controls="panel-station">Station and data</button>
+  <button role="tab" id="tab-now" data-tab="now" data-tip="tab_now" aria-controls="panel-now">Now</button>
+  <button role="tab" id="tab-sweeps" data-tab="sweeps" data-tip="tab_sweeps" aria-controls="panel-sweeps">Sweeps</button>
+  <button role="tab" id="tab-accuracy" data-tab="accuracy" data-tip="tab_accuracy" aria-controls="panel-accuracy">Accuracy</button>
+  <button role="tab" id="tab-station" data-tab="station" data-tip="tab_station" aria-controls="panel-station">Station and data</button>
 </nav>
 <main>
  <div class="panel" id="panel-now" role="tabpanel" aria-labelledby="tab-now" hidden>
   <section>
-    <h2>SOURCES</h2>
+    <h2 data-tip="sources">SOURCES</h2>
     <div id="sources" class="status"></div>
   </section>
   <section>
-    <h2>BANDS — PROPMON RATING vs WHAT WAS HEARD</h2>
+    <h2 data-tip="chart">BANDS — PROPMON RATING vs WHAT WAS HEARD</h2>
     <div class="legend">
-      <span><span class="sw" style="background:var(--good)"></span>good</span>
-      <span><span class="sw" style="background:var(--fair)"></span>fair</span>
-      <span><span class="sw" style="background:var(--poor)"></span>poor</span>
-      <span>top strip: PropMon · thin strip: HamQSL (global)</span>
-      <span><span class="sw" style="background:var(--bar)"></span>DX stations heard in grid</span>
-      <span><span class="sw" style="background:var(--barlo)"></span>all stations heard</span>
-      <span><span class="sw" style="background:var(--nomon)"></span>no receiver in grid on that band</span>
-      <span><span class="sw" style="background:var(--own)"></span><span id="mycall">N4MI</span> heard DX</span>
+      <span><span class="sw" style="background:var(--good)"></span><span data-tip="good">good</span></span>
+      <span><span class="sw" style="background:var(--fair)"></span><span data-tip="fair">fair</span></span>
+      <span><span class="sw" style="background:var(--poor)"></span><span data-tip="poor">poor</span></span>
+      <span data-tip="strips">top strip: PropMon · thin strip: HamQSL (global)</span>
+      <span><span class="sw" style="background:var(--bar)"></span><span data-tip="bar_dx">DX stations heard in grid</span></span>
+      <span><span class="sw" style="background:var(--barlo)"></span><span data-tip="bar_all">all stations heard</span></span>
+      <span><span class="sw" style="background:var(--nomon)"></span><span data-tip="no_rx">no receiver in grid on that band</span></span>
+      <span><span class="sw" style="background:var(--own)"></span><span data-tip="own_dx"><span id="mycall">N4MI</span> heard DX</span></span>
       <span>● your sweeps (green DX · amber NA only · red nothing)</span>
       <span><span class="sw" style="background:var(--night);border:1px solid var(--border)"></span>night at home</span>
     </div>
@@ -114,16 +119,16 @@
 
  <div class="panel" id="panel-sweeps" role="tabpanel" aria-labelledby="tab-sweeps" hidden>
   <section>
-    <h2>SUGGESTED SWEEPS</h2>
+    <h2 data-tip="suggested">SUGGESTED SWEEPS</h2>
     <div class="sug" id="suggestions"></div>
   </section>
   <section id="form">
-    <h2>LOG A BAND SWEEP</h2>
+    <h2 data-tip="form">LOG A BAND SWEEP</h2>
     <div class="row">
-      <span class="seg" id="sw-mode"><button type="button" data-v="FT8">FT8</button><button type="button" data-v="SSB">SSB</button></span>
-      <label>Time <input type="datetime-local" max="2099-12-31T23:59" id="sw-time"></label>
-      <button type="button" id="sw-now">Now</button>
-      <label>Antenna <input type="text" id="sw-ant" size="10" maxlength="30" list="ants"></label>
+      <span class="seg" id="sw-mode"><button type="button" data-v="FT8" data-tip="mode_ft8">FT8</button><button type="button" data-v="SSB" data-tip="mode_ssb">SSB</button></span>
+      <label><span data-tip="time">Time</span> <input type="datetime-local" max="2099-12-31T23:59" id="sw-time"></label>
+      <button type="button" id="sw-now" data-tip="now">Now</button>
+      <label><span data-tip="antenna">Antenna</span> <input type="text" id="sw-ant" size="10" maxlength="30" list="ants"></label>
       <datalist id="ants"><option>EFHW</option><option>Hexbeam</option></datalist>
       <span id="sw-sug" hidden></span>
     </div>
@@ -132,7 +137,7 @@
     <div class="row save"><button type="button" class="primary" id="sw-save">Save sweep</button><span id="sw-msg" class="status" role="status"></span></div>
   </section>
   <section>
-    <h2>YOUR SWEEPS vs PROPMON — LAST 30 DAYS</h2>
+    <h2 data-tip="sweeps">YOUR SWEEPS vs PROPMON — LAST 30 DAYS</h2>
     <div class="table-wrap tall" tabindex="0" aria-label="Recent sweeps"><table id="sweeps"></table></div>
     <p class="note">Scale: GOOD = DX on SSB · FAIR = DX on FT8 only, or NA only on SSB · POOR = NA only or nothing even on FT8. A single sweep can allow two ratings (FT8 DX = good or fair). PropMon's rating is from the recorded slot nearest the sweep, within 15 minutes. "Skipped" = SSB not checked because FT8 showed nothing; counted as POOR.</p>
   </section>
@@ -140,19 +145,29 @@
 
  <div class="panel" id="panel-accuracy" role="tabpanel" aria-labelledby="tab-accuracy" hidden>
   <section>
-    <h2>HOW WELL DOES EACH RATING MATCH?</h2>
+    <h2 data-tip="summary">HOW WELL DOES EACH RATING MATCH?</h2>
     <div class="table-wrap"><table id="summary"></table></div>
     <p class="muted" style="font-size:12px;margin:6px 0 0">Median DX stations heard per 15-minute slot, by PropMon's rating at the time, and the share of slots with at least one DX station. Slots with no receiver in the grid on that band are left out. If "good" and "fair" look the same for a band, its thresholds are worth a look.</p>
+  </section>
+  <section>
+    <h2 data-tip="disagree">WHERE PROPMON AND THE AIR DISAGREE</h2>
+    <div class="table-wrap"><table id="disagree"></table></div>
+    <p class="note">From the live feed for the five grids, nearly all FT8, plus some WSPR. A POOR rating with FT8 DX on the band should have been FAIR; whether it was GOOD only an SSB sweep can tell.</p>
+  </section>
+  <section>
+    <h2 data-tip="windows">CONDITION WINDOWS — LAST 60 DAYS</h2>
+    <div class="table-wrap"><table id="windows"></table></div>
+    <p class="note">Periods marked for the reviews. They never change what is recorded. Open windows also feed the Suggested sweeps.</p>
   </section>
 
  </div>
 
  <div class="panel" id="panel-station" role="tabpanel" aria-labelledby="tab-station" hidden>
   <section>
-    <h2>STATION LOG</h2>
+    <h2 data-tip="log">STATION LOG</h2>
     <div class="row" id="log-form">
-      <label>From <input type="datetime-local" max="2099-12-31T23:59" id="log-time"></label>
-      <label>Type <select id="log-kind"></select></label>
+      <label><span data-tip="log_from">From</span> <input type="datetime-local" max="2099-12-31T23:59" id="log-time"></label>
+      <label><span data-tip="log_kind">Type</span> <select id="log-kind"></select></label>
       <input type="text" id="log-note" maxlength="300" size="40" placeholder="e.g. Hexbeam up; used for 20m-10m from now on" aria-label="What changed">
       <button type="button" class="primary" id="log-save">Add</button><span id="log-msg" class="status" role="status"></span>
     </div>
@@ -160,12 +175,12 @@
     <p class="note">Antenna, amplifier and receiver changes, and outages. Reviews use these dates to tell sweeps and own decodes apart.</p>
   </section>
   <section>
-    <h2>DATA — LAST 7 DAYS</h2>
+    <h2 data-tip="data">DATA — LAST 7 DAYS</h2>
     <div id="data-lines"></div>
     <div class="table-wrap"><table id="gaps"></table></div>
   </section>
   <section>
-    <h2>RECEIVERS REPORTING, BY GRID AND BAND</h2>
+    <h2 data-tip="grids">RECEIVERS REPORTING, BY GRID AND BAND</h2>
     <div class="table-wrap"><table id="grids"></table></div>
     <p class="note">Average receivers per 15-minute slot, and the share of slots with at least one. With no receiver, "nothing heard" says nothing about the band.</p>
     <p class="note" id="home-rx"></p>
@@ -322,12 +337,8 @@ function renderChart() {
 }
 
 function renderSummary() {
-  const t = document.getElementById('summary');
-  t.textContent = '';
+  const t = table('summary', ['Band', ['Good', 'good'], ['Fair', 'fair'], ['Poor', 'poor']]);
   const dxkm = +document.getElementById('dxkm').value;
-  const head = el('tr');
-  ['Band', 'Good', 'Fair', 'Poor'].forEach(h => head.appendChild(el('th', {}, h)));
-  t.appendChild(head);
   for (const band of DATA.settings.band_names) {
     const tr = el('tr'); tr.appendChild(el('td', { class: 'mono' }, band));
     for (const rating of ['good', 'fair', 'poor']) {
@@ -355,12 +366,12 @@ function resetForm(m) { for (const b of BANDS_SWEEP) FORMS[m][b] = blank(); }
 function stampTime() { if (!TIME_TYPED && !BANDS_SWEEP.some(b => { const f = FORM[b]; return f.heard || f.act_na || f.act_dx; })) setNow(); }
 function dropOldSuggestion(at) { if (SUGGESTION && !(Date.parse(SUGGESTION.start) - 60000 <= at && at < Date.parse(SUGGESTION.end))) SUGGESTION = null; }
 
-function button(text, pressed, fn, small, cls) {
-  const b = el('button', { type: 'button', 'aria-pressed': String(!!pressed), ...(cls ? { class: cls } : {}) }, text);
+function button(text, pressed, fn, small, cls, tip) {
+  const b = el('button', { type: 'button', 'aria-pressed': String(!!pressed), ...(cls ? { class: cls } : {}), ...(tip ? { 'data-tip': tip } : {}) }, text);
   if (small) b.appendChild(el('small', {}, small));
   b.addEventListener('click', fn); return b;
 }
-function seg(label, nodes) { const s = el('span', { class: 'seg' }); if (label) s.appendChild(el('span', {}, label)); nodes.forEach(n => s.appendChild(n)); return s; }
+function seg(label, nodes, tip) { const s = el('span', { class: 'seg' }); if (label) s.appendChild(el('span', tip ? { 'data-tip': tip } : {}, label)); nodes.forEach(n => s.appendChild(n)); return s; }
 
 function drawBand(band, focusIdx) {
   const f = FORM[band], old = $('band-' + band);
@@ -376,19 +387,19 @@ function drawBand(band, focusIdx) {
     }), GUIDE[key][i]));
     const line = el('div', { class: 'line' });
     if (MODE === 'FT8') {
-      line.appendChild(seg('NA', level('act_na'))); line.appendChild(seg('DX', level('act_dx')));
+      line.appendChild(seg('NA', level('act_na'), 'act_na')); line.appendChild(seg('DX', level('act_dx'), 'act_dx'));
       line.appendChild(el('span', { class: 'result', style: 'color:' + (HEARD_COLOR[f.heard] || 'var(--muted)') }, f.heard || ((f.act_na || f.act_dx) ? 'pick both' : '')));
     } else {
       line.appendChild(seg('Heard', ['DX', 'NA only', 'Nothing'].map(v => button(v, f.heard === v && !f.inferred, act(() => {
-        const same = f.heard === v && !f.inferred; f.heard = same ? null : v; f.inferred = false; if (v === 'Nothing' && !same) f.act_all = 'None'; else if (f.act_all === 'None') f.act_all = null; })))));
-      line.appendChild(seg('', [button('Skipped, no FT8 activity', f.inferred, act(() => { f.inferred = !f.inferred; f.heard = f.inferred ? 'Nothing' : null; f.act_all = null; f.contest = false; f.text = ''; }))]));
-      if (f.heard && f.heard !== 'Nothing') line.appendChild(seg('Activity', level('act_all').slice(1)));
+        const same = f.heard === v && !f.inferred; f.heard = same ? null : v; f.inferred = false; if (v === 'Nothing' && !same) f.act_all = 'None'; else if (f.act_all === 'None') f.act_all = null; }))), 'heard'));
+      line.appendChild(seg('', [button('Skipped, no FT8 activity', f.inferred, act(() => { f.inferred = !f.inferred; f.heard = f.inferred ? 'Nothing' : null; f.act_all = null; f.contest = false; f.text = ''; }), null, null, 'skipped')]));
+      if (f.heard && f.heard !== 'Nothing') line.appendChild(seg('Activity', level('act_all').slice(1), 'act_all'));
     }
     body.appendChild(line);
     if (f.heard && !f.inferred) {
       if (f.heard !== 'Nothing') body.appendChild(regionPicker(band, f, act));
       const l2 = el('div', { class: 'line' });
-      if (!WARC.includes(band)) l2.appendChild(button('Contest on', f.contest, act(() => { f.contest = !f.contest; }), null, 'chip'));
+      if (!WARC.includes(band)) l2.appendChild(button('Contest on', f.contest, act(() => { f.contest = !f.contest; }), null, 'chip', 'contest'));
       const t = el('input', { type: 'text', maxlength: 120, placeholder: 'Notes', 'aria-label': band + ' notes' });
       t.value = f.text; t.addEventListener('input', () => { f.text = t.value; }); l2.appendChild(t); body.appendChild(l2);
     }
@@ -495,7 +506,13 @@ function renderSuggestions(d) {
   }
 }
 
-function table(id, heads) { const t = $(id); t.textContent = ''; const tr = el('tr'); heads.forEach(h => tr.appendChild(el('th', {}, h))); t.appendChild(tr); return t; }
+// A heading is its text, or [text, key of its tooltip].
+function table(id, heads) {
+  const t = $(id); t.textContent = ''; const tr = el('tr');
+  for (const h of heads) { const [text, tip] = [].concat(h), th = el('th', {}); th.appendChild(el('span', tip ? { 'data-tip': tip } : {}, text)); tr.appendChild(th); }
+  t.appendChild(tr); return t;
+}
+function emptyRow(t, cols, text) { const tr = el('tr'); tr.appendChild(el('td', { colspan: cols, class: 'muted' }, text)); t.appendChild(tr); }
 function delButton(url, what, after) {
   // Two taps instead of a pop-up, so a stray tap can't delete an entry.
   const b = el('button', { type: 'button', 'aria-label': 'Delete ' + what }, 'Delete');
@@ -508,7 +525,7 @@ function delButton(url, what, after) {
 }
 
 function renderSweeps(rows) {
-  const t = table('sweeps', ['When', 'Band', 'Mode', 'Heard', 'Activity', 'Regions and notes', 'Antenna', 'PropMon', 'Match', '']);
+  const t = table('sweeps', ['When', 'Band', 'Mode', ['Heard', 'col_heard'], ['Activity', 'col_activity'], 'Regions and notes', 'Antenna', ['PropMon', 'col_propmon'], ['Match', 'col_match'], '']);
   if (!rows.length) { const tr = el('tr'); tr.appendChild(el('td', { colspan: 10, class: 'muted' }, 'No sweeps in the last 30 days.')); t.appendChild(tr); return; }
   const name = Object.fromEntries(REGIONS.map(r => [r.id, r.name]));
   for (const sw of rows) {
@@ -536,6 +553,39 @@ async function loadSweeps() {
   } catch (e) { offline(); }
 }
 
+// ---- Accuracy tab: condition windows --------------------------------------
+async function loadConditions() {
+  let d; try { d = await getJson('/api/conditions'); } catch (e) { return offline(); }
+  const day = iso => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const from15 = w => new Date(Date.parse(w.start) - SLOT_MS).toISOString();     // a slot is stamped at its end
+  const span = w => { const a = day(from15(w)), b = day(w.last); return w.open ? `since ${a}` : a === b ? a : `${a} – ${b}`; };
+  const kind = { poor: ['POOR', 'poor', 'DX heard'], good: ['GOOD', 'good', 'no DX heard'] };
+  const t = table('disagree', ['Band', ['Time', 'col_part'], ['PropMon said', 'col_said'], ['What was heard', 'col_share'], 'When']);
+  const pct = w => Math.round(100 * w.matched / w.checked), rows = d.windows.filter(w => w.disagree);
+  const order = BANDS_SWEEP.slice().reverse();
+  rows.sort((a, b) => b.open - a.open || b.daytime - a.daytime || (a.disagree < b.disagree) - (a.disagree > b.disagree) || order.indexOf(a.band) - order.indexOf(b.band));
+  if (!rows.length) emptyRow(t, 5, 'No lasting disagreement found.');
+  for (const w of rows) {
+    const [said, cls, what] = kind[w.disagree], tr = el('tr', w.open ? {} : { class: 'muted' });
+    tr.appendChild(el('td', { class: 'mono' }, w.band)); tr.appendChild(el('td', {}, w.daytime ? 'day' : 'dusk to dawn')); tr.appendChild(el('td', { class: cls }, said));
+    tr.appendChild(el('td', {}, `${what} ${pct(w)}% of the time it said so (${w.matched} of ${w.checked} quarter hours)`));
+    tr.appendChild(el('td', { class: 'mono' }, span(w))); t.appendChild(tr);
+  }
+  const why = Object.fromEntries(d.rules.map(r => [r.id, r.why]));
+  const t2 = table('windows', ['Condition', 'When', ['Held for', 'col_held'], 'Seen', 'Rule']), others = d.windows.filter(w => !w.disagree);
+  if (!others.length) emptyRow(t2, 5, 'None yet.');
+  for (const w of others) {
+    const r = (name, label) => { const v = w.detail[name]; return v ? `${label} ${v[0] === v[1] ? v[0] : v[0] + '–' + v[1]}` : null; };
+    const top = (name, label) => w.detail[name] && w.detail[name][1] > 0 ? `${label}${w.detail[name][1]}` : null;
+    const h = w.matched / 4, tr = el('tr');
+    tr.appendChild(el('td', w.open ? { class: 'good' } : {}, (w.open ? '● ' : '') + w.title));
+    tr.appendChild(el('td', { class: 'mono' }, span(w)));
+    tr.appendChild(el('td', {}, w.rule === 'season' ? '' : `${h < 10 ? h : Math.round(h)} hours`));
+    tr.appendChild(el('td', {}, w.rule === 'season' ? '' : [r('sfi', 'SFI'), r('k', 'K'), top('g', 'G'), top('r', 'R'), top('s', 'S')].filter(Boolean).join(' · ')));
+    tr.appendChild(el('td', { class: 'wrap muted' }, why[w.rule])); t2.appendChild(tr);
+  }
+}
+
 // ---- Station and data tab -------------------------------------------------
 async function loadStation() {
   let d; try { d = await getJson('/api/station'); } catch (e) { return offline(); }
@@ -553,7 +603,7 @@ async function loadStation() {
   p(d.detail_since ? `Counts by mode and region, and receiver lists, since ${fmtLocal(d.detail_since)} (region table ${d.region_version}).` : 'Counts by mode and region start with the next recording.');
   const a = el('p', { style: 'margin:4px 0' }); a.appendChild(el('a', { href: '/api/export.csv' }, 'Export everything as CSV')); if (d.db_mb !== null) a.appendChild(document.createTextNode(` (database ${d.db_mb} MB)`)); box.appendChild(a);
   if (d.feed_gaps.length) {
-    const g = table('gaps', ['Incomplete feed slots', 'Coverage', 'Why']);
+    const g = table('gaps', ['Incomplete feed slots', ['Coverage', 'coverage'], 'Why']);
     for (const r of d.feed_gaps) { const tr = el('tr'); tr.appendChild(el('td', { class: 'mono' }, fmtLocal(r.ts))); tr.appendChild(el('td', {}, Math.round(r.coverage * 100) + '%')); tr.appendChild(el('td', {}, r.error || '')); g.appendChild(tr); }
   } else $('gaps').textContent = '';
   const by = {}; d.grid_bands.forEach(r => { by[r.grid + r.band] = r; });
@@ -572,6 +622,97 @@ async function saveLog() {
   if (j) { m.textContent = 'Added.'; m.className = 'status good'; $('log-note').value = ''; delete $('log-time').dataset.typed; loadStation(); }
 }
 
+// ---- Tooltips: one text per data-tip key ----------------------------------
+// Mouse: hover. Keyboard: focus. Tablet: tap a dotted label, or hold a button.
+const TIPS = {
+  tab_now: 'What the recorder is seeing now: PropMon\'s ratings above what was heard, band by band.',
+  tab_sweeps: 'Log what you hear on the bands, and see which sweeps would help most.',
+  tab_accuracy: 'How often PropMon\'s ratings match what was heard, and which conditions are marked for a closer look.',
+  tab_station: 'Your antenna and equipment log, how complete the data is, and the CSV export.',
+  days: 'How far back the chart and the Accuracy table look.',
+  dxkm: 'How far away a station must be to count as DX. 4,000 km leaves out the continental US, Canada, Mexico and the Caribbean. It changes this page only, not what is recorded.',
+  sources: 'Where the data comes from, and whether each source answered the last time. A red triangle means that part of the data is missing for now.',
+  chart: 'Each column is one quarter hour. Compare the colour strip on top (PropMon\'s rating) with the bars below it (stations heard).\nPoint at or tap a column for its numbers.',
+  good: 'GOOD: DX can be worked on SSB.',
+  fair: 'FAIR: DX on FT8 only, or North America only on SSB.',
+  poor: 'POOR: North America only, or nothing, even on FT8.',
+  strips: 'The wide strip is PropMon\'s rating for this area. The thin one is HamQSL\'s worldwide day or night rating, kept for comparison.',
+  bar_dx: 'Different stations beyond the DX distance heard by receivers in your grid in that quarter hour.',
+  bar_all: 'Every different station heard by receivers in your grid, near and far.',
+  no_rx: 'Nobody in your grid was listening on this band, so nothing can be said about it. It does not mean the band was dead.',
+  own_dx: 'Your own station decoded DX (WSJT-X reports to PSKReporter).',
+  suggested: 'Bands and times where a sweep would teach us the most, with the reason. Open condition windows come first. Do what suits you; nothing nags.',
+  form: 'Fill only the bands you checked. A band you leave empty is not recorded.\nOn the tablet: tap a dotted label for help, or hold a button.',
+  mode_ft8: 'A sweep of the FT8 frequencies. Watch 4 to 6 cycles on each band.',
+  mode_ssb: 'A sweep of the phone segments. If you are not sure a station was DX, don\'t count it.',
+  time: 'When you listened. It is set when you fill in the first band; change it only for an earlier sweep.',
+  now: 'Set the time to this moment.',
+  antenna: 'The antenna you listened on. Only EFHW sweeps are used to tune PropMon, so keep this right.',
+  act_na: 'How busy the band was with North America: typical decodes in one FT8 cycle.',
+  act_dx: 'How many different DX stations you saw during the sweep. Even one weak DX decode counts as DX.',
+  act_all: 'How busy the band was overall. Light: a few stations. Moderate: steady activity. Heavy: the band is full.',
+  heard: 'DX: at least one DX station for certain. NA only: North America but no DX. Nothing: no stations.',
+  skipped: 'Use this when FT8 showed nothing at all, so SSB was not worth checking. It counts as POOR.\nIf FT8 showed North America, do check SSB.',
+  contest: 'Tick this if a contest was running. Contests fill a band beyond its usual activity, so the reviews can set these apart.',
+  sweeps: 'Your sweeps next to PropMon\'s rating at that time.',
+  col_heard: 'What you heard. Green: DX. Amber: North America only. Red: nothing.',
+  col_activity: 'The activity levels you picked. Older entries have none.',
+  col_propmon: 'PropMon\'s rating for that band within 15 minutes of your sweep.',
+  col_match: 'Whether what you heard fits PropMon\'s rating. One sweep can fit two ratings: DX on FT8 fits both GOOD and FAIR until SSB decides.',
+  summary: 'Take a band and compare its columns. If PropMon is right, there is more DX under Good than under Fair, and more under Fair than under Poor.',
+  disagree: 'Bands where PropMon\'s rating and the live feed kept telling different stories, for an hour or more in total.\nThis is evidence for the reviews. PropMon\'s ratings do not change by themselves.',
+  col_part: 'Day is PropMon\'s daytime for that band. The rest is dawn, dusk and night. They are kept apart because a rating can be right by day and wrong at night.',
+  col_said: 'The rating PropMon gave at the time.',
+  col_share: 'The higher the share, the more often PropMon was off while it gave this rating. "DX heard" means two or more grids each heard at least three stations beyond 4,000 km. Quarter hours with too few receivers listening are left out.',
+  windows: 'Periods when the conditions were worth studying, found by fixed rules. A green dot means it is still going on.',
+  col_held: 'Total time that the rule was met. Low solar flux counts daytime only.',
+  log: 'Dated notes about antennas, equipment and outages, so a change at your station isn\'t mistaken for a change in propagation.',
+  log_from: 'When the change took effect, not when you write it down.',
+  log_kind: 'What sort of change it was. The reviews look at antenna changes first.',
+  data: 'How complete the last week of recordings is.',
+  coverage: 'How much of that quarter hour the live feed was delivering. Slots below 100% are left out of the comparisons.',
+  grids: 'How many receivers were listening in each nearby grid. More receivers make the evidence stronger.',
+};
+(function tooltips() {
+  const tip = el('div', { id: 'tip', role: 'tooltip', hidden: '' }); document.body.appendChild(tip);
+  let owner = null, wait = 0, hold = 0, ended = 0, held = false, start = null;
+  const find = n => n && n.closest ? n.closest('[data-tip]') : null;
+  function hide() { clearTimeout(wait); if (owner) owner.removeAttribute('aria-describedby'); owner = null; tip.hidden = true; }
+  function show(node, text) {
+    hide(); if (!text || !node.isConnected) return;
+    owner = node; tip.textContent = text; tip.hidden = false; node.setAttribute('aria-describedby', 'tip');
+    const r = node.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    tip.style.top = (r.bottom + h + 10 < innerHeight || r.top < h + 10 ? Math.min(r.bottom + 6, innerHeight - h - 8) : r.top - h - 6) + 'px';
+  }
+  const showFor = n => show(n, TIPS[n.dataset.tip]);
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const n = find(e.target); if (n === owner && n) return; hide(); if (n) wait = setTimeout(() => showFor(n), 350); });
+  document.addEventListener('focusin', e => { const n = find(e.target); if (n && n.matches(':focus-visible') && !start) showFor(n); });
+  document.addEventListener('focusout', () => { if (!start) hide(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  window.addEventListener('scroll', hide, true);
+  document.addEventListener('pointerdown', e => {
+    clearTimeout(ended); held = false; start = e.pointerType === 'mouse' ? null : [e.clientX, e.clientY];
+    const n = find(e.target);
+    if (e.pointerType === 'mouse') return hide();
+    if (n && n.tagName === 'BUTTON') hold = setTimeout(() => { held = true; showFor(n); }, 500);
+  });
+  document.addEventListener('pointermove', e => { if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) clearTimeout(hold); });
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { clearTimeout(hold); ended = setTimeout(() => { start = null; }, 400); });
+  document.addEventListener('contextmenu', e => { if (start && find(e.target)) e.preventDefault(); });
+  document.addEventListener('click', e => {
+    if (held) { held = false; e.preventDefault(); e.stopPropagation(); return; }     // that was a hold, not a press
+    const n = find(e.target), was = owner;
+    const mark = e.target.closest && e.target.closest('#chart svg *'), title = mark && [...mark.children].find(c => c.tagName === 'title');
+    hide();
+    if (n && n.tagName !== 'BUTTON') { if (n !== was) { e.preventDefault(); showFor(n); } }
+    else if (title && start) show(mark, title.textContent);
+  }, true);
+  // Labels are not focusable by themselves; make them reachable by keyboard.
+  const reach = root => root.querySelectorAll('[data-tip]:not(button)').forEach(n => { n.tabIndex = 0; });
+  reach(document); new MutationObserver(list => list.forEach(m => m.addedNodes.forEach(n => { if (n.querySelectorAll) reach(n); }))).observe(document.body, { childList: true, subtree: true });
+})();
+
 // ---- Tabs: #now, #sweeps, #accuracy, #station (bookmarkable; last one remembered) ---------
 const TABS = ['now', 'sweeps', 'accuracy', 'station'];
 let TAB = null;
@@ -589,6 +730,7 @@ function showTab(name) {
 function refresh() {
   load();   // the status line in the header needs it on every tab
   if (TAB === 'sweeps') loadSweeps();
+  if (TAB === 'accuracy') loadConditions();
   if (TAB === 'station') loadStation();
 }
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) location.hash = b.dataset.tab; });

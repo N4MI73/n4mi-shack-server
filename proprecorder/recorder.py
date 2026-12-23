@@ -26,14 +26,15 @@ Design notes:
     the recorder runs and logs that the feed is off.
   - A failed source is stored as NULL, never as zero, so "no data" can't be
     mistaken for "band dead". slots.quality lists what was wrong with a slot.
-  - The baseline is collected the same way in all conditions; future triggers
-    may change how much detail is kept, never whether it is collected.
+  - The baseline is collected the same way in all conditions. Condition windows
+    (conditions.py: low SFI, storms, PropMon against what was heard) only label
+    it, in a thread of their own, so a fault there can't cost a recording.
   - Distances are kept as a histogram per band (unique senders in 0-1000,
     1000-2000, 2000-4000, 4000-8000 and 8000+ km), so the "DX" line can be
     moved later. DX is 4000 km and beyond by default (DX_KM): that leaves out
     the continental US, Canada, Mexico, the Caribbean and Central America.
   - Counting is in counts.py, regions in regions.json, the Suggested sweeps
-    box in suggest.py and sweep_rules.json.
+    box in suggest.py and sweep_rules.json (which also holds the condition rules).
   - PSKReporter asks for queries no more often than every 5 minutes; this
     makes one every 15. Set PSKR_APPCONTACT (an email) so its operator can
     reach you if he needs to -- optional, left blank by default.
@@ -60,7 +61,8 @@ from xml.etree import ElementTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-from counts import BandCount, Regions   # noqa: E402  (these sit next to this file)
+import conditions                       # noqa: E402  (these sit next to this file)
+from counts import BandCount, Regions   # noqa: E402
 from suggest import parse as parse_ts, suggest   # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -217,7 +219,7 @@ def db():
 def init_db():
     os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
     with _db_lock, db() as conn:
-        conn.executescript(SCHEMA)
+        conn.executescript(SCHEMA + conditions.SCHEMA)
         for table, cols in NEW_COLUMNS.items():
             have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
             for name, kind in cols.items():
@@ -630,6 +632,26 @@ def start_feed():
 
 
 # ---------------------------------------------------------------------------
+# Condition windows (HSA-004)
+# ---------------------------------------------------------------------------
+
+def update_conditions():
+    more = True
+    while more:      # a week of slots at a time, so a recording never waits long
+        with _db_lock, db() as conn:
+            more = conditions.update(conn, SWEEP_RULES["conditions"])
+
+
+def conditions_loop():
+    while True:
+        try:
+            update_conditions()
+        except Exception:
+            log.exception("Condition windows not updated")
+        time.sleep(300)
+
+
+# ---------------------------------------------------------------------------
 # Web
 # ---------------------------------------------------------------------------
 
@@ -683,10 +705,22 @@ def query_suggestions(now=None):
         last = conn.execute("SELECT ts, inputs FROM slots WHERE inputs IS NOT NULL ORDER BY ts DESC LIMIT 1").fetchone()
         sweeps = [dict(r) for r in conn.execute("SELECT ts, band, mode, inferred FROM sweeps WHERE ts >= ?",
                                                 (iso(now - timedelta(days=120)),))]
+        try:
+            wins = [w for w in conditions.query(conn, SWEEP_RULES["conditions"], now, 7) if w["open"]]
+        except Exception:      # the other suggestions still stand
+            log.exception("Condition windows left out of the suggestions")
+            wins = []
     sun = (json.loads(last["inputs"]).get("sun") or {}) if last else {}
     if not (sun.get("sunrise") and sun.get("sunset")):
         return {"suggestions": [], "note": "Waiting for sun times from PropMon (next quarter hour)."}
-    return {"suggestions": suggest(now, parse_ts(sun["sunrise"]), parse_ts(sun["sunset"]), sweeps, SWEEP_RULES)}
+    return {"suggestions": suggest(now, parse_ts(sun["sunrise"]), parse_ts(sun["sunset"]), sweeps, SWEEP_RULES, wins)}
+
+
+def query_conditions(days=60, now=None):
+    now, rules = now or datetime.now(timezone.utc), SWEEP_RULES["conditions"]
+    with db() as conn:
+        wins = conditions.query(conn, rules, now, days)
+    return {"days": days, "windows": wins, "rules": [{k: r[k] for k in ("id", "title", "why")} for r in rules]}
 
 
 STARTED = datetime.now(timezone.utc)
@@ -774,7 +808,8 @@ def export_csv():
         # HSA-043: model inputs per slot, who is behind the rx id lists, the station log.
         for name, sql in (("slot_inputs", "SELECT ts, region_version, inputs FROM slots WHERE inputs IS NOT NULL ORDER BY ts"),
                           ("receivers", "SELECT * FROM receivers ORDER BY id"),
-                          ("station_log", "SELECT * FROM station_log ORDER BY ts")):
+                          ("station_log", "SELECT * FROM station_log ORDER BY ts"),
+                          ("condition_windows", "SELECT * FROM condition_windows ORDER BY start, rule, band")):
             rows = conn.execute(sql)
             w.writerow([])
             w.writerow([name] + [d[0] for d in rows.description])
@@ -878,6 +913,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, query_sweeps(30))
         if url.path == "/api/suggestions":
             return self._send(200, query_suggestions())
+        if url.path == "/api/conditions":
+            return self._send(200, query_conditions())
         if url.path == "/api/station":
             return self._send(200, query_station())
         if url.path == "/api/export.csv":
@@ -930,6 +967,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     init_db()
     threading.Thread(target=recorder_loop, daemon=True).start()
+    threading.Thread(target=conditions_loop, daemon=True).start()
     start_feed()
     server = ThreadingHTTPServer(("", PORT), Handler)
     log.info("Propagation Recorder on port %d; PropMon %s; grid %s; DX >= %d km",
