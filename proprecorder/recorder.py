@@ -729,11 +729,12 @@ def query_conditions(days=60, now=None):
 
 
 def feed_rows(conn, since, until):
-    """(ts, band, grids listening, grids with DX) for every complete feed slot."""
+    """(ts, band, grids listening, grids with DX, PropMon's rating, its time of day) for every complete feed slot."""
     marks = ",".join("?" * len(bigpicture.BANDS))
     return [tuple(r) for r in conn.execute(
-        f"SELECT g.ts, g.band, SUM(g.receivers > 0), SUM(g.d3 + g.d4 >= {bigpicture.DX_MIN}) FROM grid_band_slots g "
-        f"JOIN feed_slots f ON f.ts = g.ts WHERE g.ts > ? AND g.ts <= ? AND f.coverage >= 1 AND g.band IN ({marks}) "
+        f"SELECT g.ts, g.band, SUM(g.receivers > 0), SUM(g.d3 + g.d4 >= {bigpicture.DX_MIN}), "
+        "MAX(b.propmon_status), MAX(b.propmon_tod) FROM grid_band_slots g JOIN feed_slots f ON f.ts = g.ts "
+        f"LEFT JOIN band_slots b ON b.ts = g.ts AND b.band = g.band WHERE g.ts > ? AND g.ts <= ? AND f.coverage >= 1 AND g.band IN ({marks}) "
         "GROUP BY g.ts, g.band", (since, until, *bigpicture.BANDS))]
 
 

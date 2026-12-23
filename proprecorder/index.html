@@ -122,7 +122,7 @@
       <span><span class="sw" style="background:rgba(0,212,255,.08)"></span>never</span>
       <span><span class="sw" style="background:rgba(0,212,255,.54)"></span>half the time</span>
       <span><span class="sw" style="background:rgb(0,212,255)"></span>always</span>
-      <span><span class="sw" style="border:1px dashed var(--muted)"></span><span data-tip="few">too few listening</span></span>
+      <span><span class="sw" style="border:1px dashed var(--muted)"></span><span data-tip="few">too little data</span></span>
       <span><span class="sw" style="background:var(--good);border-radius:50%;width:10px"></span><span data-tip="ssb_yes">your SSB check heard DX</span></span>
       <span><span class="sw" style="background:#fff;border-radius:50%;width:10px"></span><span data-tip="ssb_no">SSB checked, no DX</span></span>
       <span><span class="sw" style="background:var(--fair);height:4px"></span>this hour</span>
@@ -637,7 +637,7 @@ function drawHours(d) {
     box.appendChild(el('div', { class: 'mono', style: 'line-height:32px;color:var(--text)' }, r.band));
     r.hours.forEach(([n, share, ssb], h) => {
       const when = `${r.band}, ${hourName(h)} to ${hourName(h + 1)}`;
-      let say = share === null ? `${when}\nToo few stations near you were listening to say.` : `${when}\nDX heard ${share}% of the time (${n} quarter hours).`;
+      let say = share === null ? `${when}\nToo little was recorded at this hour to say.` : `${when}\nDX heard ${share}% of the time (${n} quarter hours).`;
       if (ssb !== null) say += ssb ? '\nYou heard DX on SSB.' : '\nYou checked SSB and heard no DX.';
       const c = el('div', { class: share === null ? 'c few' : 'c', role: 'img', 'aria-label': say, 'data-say': say, ...(share === null ? {} : { style: `background:rgba(0,212,255,${(0.08 + 0.92 * share / 100).toFixed(2)})` }) });
       if (ssb !== null) c.appendChild(el('i', ssb ? {} : { class: 'no' }));
@@ -756,7 +756,7 @@ const TIPS = {
   tab_picture: 'What the bands have been doing lately, in plain words, and what that means for you.',
   picture: 'What was really heard near you in this period. It describes the past days; it is not a forecast.\nThe words are written by fixed rules from the same numbers as the charts.',
   hours: 'Read a row to see when a band is worth trying. The brighter the square, the more often DX was heard at that hour.\nPoint at or tap a square for its numbers.',
-  few: 'Fewer than two of the five nearby grids had a station listening, so nothing can be said. It does not mean the band was dead.',
+  few: 'Too few quarter hours with at least two of the five nearby grids listening, so nothing can be said. It does not mean the band was dead.',
   ssb_yes: 'You logged an SSB sweep at this hour and heard DX.',
   ssb_no: 'You logged an SSB sweep at this hour and heard no DX.',
   means: '"DX heard" means that two or more nearby grids each heard at least three stations beyond 4,000 km. That is nearly all FT8, so SSB has its own line, from your sweeps.',

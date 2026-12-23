@@ -81,7 +81,7 @@ def evidence(cells):
 def tally(rows, tz):
     """{(band, local hour): [judged, with DX, set of days]} from (ts, band, grids listening, grids with DX)."""
     out = {}
-    for ts, band, listening, hits in rows:
+    for ts, band, listening, hits, *_ in rows:
         if listening < 2:
             continue
         t = (parse(ts) - timedelta(minutes=8)).astimezone(tz)     # the middle of the quarter hour
@@ -92,10 +92,31 @@ def tally(rows, tz):
     return out
 
 
-def part(table, band, hours):
-    cells = [table[band, h] for h in hours if (band, h) in table]
-    n, hit = sum(c[0] for c in cells), sum(c[1] for c in cells)
-    return {"band": band, "n": n, "share": hit / n if n else None, "days": len(set().union(*(c[2] for c in cells)))}
+def one_night(date, h):
+    """The hours after midnight belong to the evening before, so a night counts once."""
+    return date - timedelta(days=1) if h < 12 else date
+
+
+def part(table, band, hours, night=False):
+    cells = [(h, table[band, h]) for h in hours if (band, h) in table]
+    n, hit = sum(c[0] for _, c in cells), sum(c[1] for _, c in cells)
+    days = {one_night(d, h) if night else d for h, c in cells for d in c[2]}
+    return {"band": band, "n": n, "share": hit / n if n else None, "days": len(days)}
+
+
+def poor_but_open(rows, tz):
+    """{(band, by day?): cell} over the slots PropMon rated POOR. Day is PropMon's own for
+    the band, as on the Accuracy tab. rows end with PropMon's rating and time of day."""
+    out = {}
+    for ts, band, listening, hits, status, tod in rows:
+        if status != "poor" or not tod or listening < 2:
+            continue
+        t = (parse(ts) - timedelta(minutes=8)).astimezone(tz)
+        c = out.setdefault((band, tod == "day"), [0, 0, set()])
+        c[0] += 1
+        c[1] += hits >= 2
+        c[2].add(t.date() if tod == "day" else one_night(t.date(), t.hour))
+    return {k: {"band": k[0], "n": n, "share": hit / n, "days": len(days)} for k, (n, hit, days) in out.items()}
 
 
 def parts(sunrise, sunset, tz):
@@ -118,7 +139,7 @@ def closes(table, band, day_hours):
     for i in range(1, 18):
         h = (day_hours[-1] + i) % 24
         c = table.get((band, h))
-        if not c or c[0] < MIN_HOUR:
+        if not c or c[0] < 2 * MIN_HOUR or len(c[2]) < 3:
             return None
         if c[1] / c[0] < 0.5:
             return h
@@ -147,12 +168,12 @@ def conditions_text(sfi, k):
 
 def picture(rows, before, slots, slots_before, sweeps, windows, sunrise, sunset, tz, detail_since, now):
     """Everything the tab shows. rows/before: this period's and the previous period's
-    (ts, band, grids listening, grids with DX); slots: (sfi, k)."""
+    (ts, band, grids listening, grids with DX, PropMon's rating, its time of day); slots: (sfi, k)."""
     table, old = tally(rows, tz), tally(before, tz)
     day, dark = parts(sunrise, sunset, tz)
     sfi, k = [s for s, _ in slots if s and s >= 50], [x for _, x in slots if x is not None]
     by_day = {b: part(table, b, day) for b in BANDS}
-    by_night = {b: part(table, b, dark) for b in BANDS}
+    by_night = {b: part(table, b, dark, night=True) for b in BANDS}
     known = {b: c for b, c in by_day.items() if c["n"] >= MIN_PART}
     night = {b: c for b, c in by_night.items() if c["n"] >= MIN_PART}
     opened = by_freq(b for b in known if known[b]["share"] >= OPEN)
@@ -174,8 +195,8 @@ def picture(rows, before, slots, slots_before, sweeps, windows, sunrise, sunset,
     else:
         bits = []
         if opened:
-            bits.append((f"Low solar flux hasn't closed the daytime bands: {names(opened)} still {'carries' if len(opened) == 1 else 'carry'}"
-                         if low and set(opened) & set(HIGH) else f"By day, {names(opened)} {'carries' if len(opened) == 1 else 'carry'}")
+            bits.append((f"Despite the low solar flux, {names(opened)} still {'carries' if len(opened) == 1 else 'carry'}"
+                         if low and set(opened) & {"10m", "12m", "15m", "17m"} else f"By day, {names(opened)} {'carries' if len(opened) == 1 else 'carry'}")
                         + " DX nearly all day on FT8.")
         if partly:
             bits.append(f"{names(partly)} {'does' if len(partly) == 1 else 'do'} so only part of the time." if opened
@@ -184,7 +205,9 @@ def picture(rows, before, slots, slots_before, sweeps, windows, sunrise, sunset,
             bits.append(f"{names(shut)} {'is' if len(shut) == 1 else 'are'} mostly closed.")
         if lit:
             bits.append(f"After dark, {names(lit)} {'is' if len(lit) == 1 else 'are'} the best for DX.")
-        short = " ".join(bits) or "No band carried DX for most of the day or night."
+        elif dim:
+            bits.append(f"After dark, {names(dim)} {'carries' if len(dim) == 1 else 'carry'} DX more often than not.")
+        short = " ".join(bits) or "No band carried DX reliably, by day or after dark."
 
     # What it means for you
     if opened:
@@ -198,16 +221,16 @@ def picture(rows, before, slots, slots_before, sweeps, windows, sunrise, sunset,
             None, [known[b] for b in shut])
 
     wrong = {}
-    for w in windows:
-        if w["open"] and w["disagree"] == "poor" and w["checked"] >= 40 and w["matched"] / w["checked"] >= OPEN and w["band"] in HIGH:
-            wrong.setdefault(bool(w["daytime"]), []).append(w)
-    for is_day, ws in sorted(wrong.items(), reverse=True):
-        bands = by_freq(w["band"] for w in ws)
+    for (b, is_day), c in poor_but_open(rows, tz).items():
+        if b in HIGH and c["n"] >= MIN_PART and c["share"] >= OPEN:
+            wrong.setdefault(is_day, []).append(c)
+    for is_day, cells in sorted(wrong.items(), reverse=True):
+        bands = by_freq(c["band"] for c in cells)
         ft8 = [(b, *score(sweeps, b, "FT8", is_day, day)) for b in bands]
         mine = names(f"{dx} of {n} on {b}" for b, dx, n in ft8 if n)
         say(f"Don't write off {names(bands, 'or')} {'by day' if is_day else 'from dusk to dawn'} when PropMon says POOR",
-            f"Stations near you still heard DX {spread([w['matched'] / w['checked'] for w in ws])} of the time it said so."
-            + (f" Your own FT8 checks heard DX {mine}." if mine and is_day else ""), "strong" if min(w["checked"] for w in ws) >= 100 else "moderate")
+            f"Stations near you still heard DX {spread([c['share'] for c in cells])} of the time it said so."
+            + (f" Your own FT8 checks heard DX {mine}." if mine and is_day else ""), None, cells)
 
     ssb = {b: [s for s in sweeps if s["band"] == b and s["mode"] == "SSB" and not s["inferred"]] for b in BANDS if b != "30m"}
     ssb = {b: (sum(s["heard"] == "DX" for s in v), len(v)) for b, v in ssb.items() if v}
@@ -219,7 +242,7 @@ def picture(rows, before, slots, slots_before, sweeps, windows, sunrise, sunset,
         fewest = min(n for _, n in ssb.values())
         say("On SSB", text.strip(), "moderate" if fewest >= 5 else "thin")
     else:
-        unknown.append("How SSB is doing: you logged no SSB sweeps in this period, and the charts are nearly all FT8.")
+        unknown.append("How SSB is doing: you did not listen on SSB in this period, and the charts are nearly all FT8.")
 
     if lit:
         ends = {b: closes(table, b, day) for b in opened}
@@ -231,7 +254,7 @@ def picture(rows, before, slots, slots_before, sweeps, windows, sunrise, sunset,
             + (" " + names(f"{b} did {pct(night[b]['share'])}%" for b in dim) + " of the time." if dim else "")
             + (" " + names(f"{names(bs)} {'fades' if len(bs) == 1 else 'fade'} around {hour(h)}"
                            for h, bs in sorted(fading.items(), key=lambda x: (x[0] - day[-1]) % 24)) + "." if fading else ""),
-            None, [night[b] for b in lit])
+            None, [night[b] for b in lit + dim])
 
     # What changed
     was, changed = {b: part(old, b, day) for b in BANDS}, []
@@ -261,10 +284,12 @@ def picture(rows, before, slots, slots_before, sweeps, windows, sunrise, sunset,
     # What we don't know
     quiet = by_freq(b for b in BANDS if b not in known)
     if quiet:
-        unknown.append(f"{names(quiet)} by day: too few stations near you were listening.")
+        unknown.append(f"{names(quiet)} by day: too little was recorded to judge.")
     spells = {w["start"] for w in windows if w["rule"] == "low-sfi"}
     if low and len(spells) < 3:
-        unknown.append(f"Whether this is typical of low solar flux: only {'two such spells have' if len(spells) == 2 else 'one such spell has'} been recorded.")
+        unknown.append("Whether this is typical of low solar flux: "
+                       + ("no quiet low-flux spell", "only one such spell", "only two such spells")[len(spells)]
+                       + (" have" if len(spells) == 2 else " has") + " been recorded.")
     if not detail_since or now - parse(detail_since) < timedelta(days=21):
         unknown.append("Which parts of the world each band reaches: that count started only recently.")
 

@@ -381,15 +381,15 @@ class BigPicture(unittest.TestCase):
     RISE, SET = parse("2026-12-22T12:29:36Z"), parse("2026-12-22T22:25:17Z")
     START = datetime(2026, 12, 15, 5, 15, tzinfo=UTC)       # the quarter hour that begins at midnight in EM83
 
-    def rows(self, days, start=None, **share):
-        """Feed rows for `days` days; share: band=f(local hour) giving 'dx', 'none' or None (nobody listening)."""
+    def rows(self, days, start=None, status="fair", tod=lambda h: "day" if 9 <= h < 16 else "night", **share):
+        """Feed rows for `days` days; share: band=f(local hour, i) giving 'dx', 'none' or None (nobody listening)."""
         out = []
         for i in range(96 * days):
             ts = (start or self.START) + timedelta(minutes=15 * i)
             h = i // 4 % 24
             for b, f in share.items():
                 v = f(h, i)
-                out.append((rec.iso(ts), b[1:], 0 if v is None else 3, 2 if v == "dx" else 1))
+                out.append((rec.iso(ts), b[1:], 0 if v is None else 3, 2 if v == "dx" else 1, status, tod(h)))
         return out
 
     def go(self, rows, before=(), slots=((84, 1),), slots_before=((84, 1),), sweeps=(), wins=(), now="2026-12-22T05:15:00Z", detail=None):
@@ -410,12 +410,12 @@ class BigPicture(unittest.TestCase):
         rows = self.rows(7, b20m=lambda h, i: "dx", b15m=lambda h, i: "dx" if 7 <= h < 18 else "none",
                          b12m=lambda h, i: "dx" if i % 4 == 0 else "none", b10m=lambda h, i: "dx" if i % 2 else "none", b17m=lambda h, i: None)
         p = self.go(rows)
-        self.assertEqual(p["short"], "Low solar flux hasn't closed the daytime bands: 20m and 15m still carry DX nearly all day on FT8. "
+        self.assertEqual(p["short"], "Despite the low solar flux, 20m and 15m still carry DX nearly all day on FT8. "
                                      "10m does so only part of the time. 12m is mostly closed. After dark, 20m is the best for DX.")
         t = self.text(p)
         for part in ("By day (9 AM to 4 PM): Start on 20m or 15m. Stations near you heard DX there 100% of the time.", "50% of the time on 10m",
-                     "only 25% of the time on 12m", "15m fades around 6 PM", "by day: too few stations",
-                     "no SSB sweeps in this period", "no earlier period"):
+                     "only 25% of the time on 12m", "15m fades around 6 PM", "by day: too little was recorded",
+                     "did not listen on SSB in this period", "no earlier period"):
             self.assertIn(part, t)
         self.assertEqual({x["evidence"] for x in p["points"]}, {"strong"})
         g = {r["band"]: r["hours"] for r in p["grid"]}
@@ -424,7 +424,7 @@ class BigPicture(unittest.TestCase):
 
     def test_evidence_and_nothing(self):
         p = self.go(self.rows(2, b20m=lambda h, i: "dx"))
-        self.assertEqual({x["evidence"] for x in p["points"]}, {"thin"})
+        self.assertEqual([x["evidence"] for x in p["points"]], ["thin", "moderate"])     # two days; parts of three nights
         p = self.go([], slots=())
         self.assertEqual((p["points"], p["changed"]), ([], []))
         self.assertIn("Not enough", p["short"]); self.assertIn("No solar data", p["conditions"])
@@ -433,7 +433,11 @@ class BigPicture(unittest.TestCase):
         for sfi, want in (((84, 90, 105), "Low solar flux"), ((84, 90, 130), "Mostly low"), ((120, 130, 149), "Moderate"), ((90, 120, 130), "Mostly moderate"),
                           ((155, 160, 170), "High"), ((140, 160, 170), "Mostly high")):
             self.assertTrue(big.conditions_text(list(sfi), [1.33]).startswith(want), (sfi, big.conditions_text(list(sfi), [1])))
-        self.assertNotIn("Low solar", self.go(self.rows(5, b20m=lambda h, i: "dx"), slots=((130, 1),))["short"])
+        self.assertNotIn("low solar", self.go(self.rows(5, b15m=lambda h, i: "dx"), slots=((130, 1),))["short"])
+        only20 = self.go(self.rows(7, b20m=lambda h, i: "dx", b15m=lambda h, i: "none"))["short"]
+        self.assertTrue(only20.startswith("By day, 20m carries DX nearly all day on FT8. 15m is mostly closed."), only20)
+        dim = self.go(self.rows(7, b20m=lambda h, i: "none", b40m=lambda h, i: "dx" if i % 4 < 3 and not 6 <= h < 19 else "none"))["short"]
+        self.assertIn("After dark, 40m carries DX more often than not.", dim)
 
     def test_change(self):
         now = self.rows(7, b20m=lambda h, i: "dx", b10m=lambda h, i: "dx" if i % 2 else "none")
@@ -447,13 +451,28 @@ class BigPicture(unittest.TestCase):
         sw = [dict(ts=f"2026-12-{d}T15:00:00Z", band="17m", mode=m, heard=h) for d, m, h in
               ((16, "FT8", "DX"), (16, "SSB", "DX"), (18, "SSB", "NA only"), (19, "FT8", "DX"))]
         sw += [dict(ts="2026-12-19T15:00:00Z", band="12m", mode="SSB", heard="Nothing", inferred=1), dict(ts="2026-12-19T15:00:00Z", band="10m", mode="SSB", heard="Nothing")]
-        win = dict(rule="poor-but-open", band="17m", disagree="poor", daytime=True, open=True, matched=95, checked=100, start="x")
-        p = self.go(self.rows(7, b17m=lambda h, i: "dx"), sweeps=sw, wins=[win])
+        mostly = lambda h, i: "dx" if i % 10 else "none"
+        p = self.go(self.rows(7, b17m=mostly, status="poor"), sweeps=sw)
         t = self.text(p)
-        self.assertIn("Don't write off 17m by day when PropMon says POOR: Stations near you still heard DX 95% of the time it said so. Your own FT8 checks heard DX 2 of 2 on 17m.", t)
+        self.assertIn("Don't write off 17m by day when PropMon says POOR: Stations near you still heard DX 90% of the time it said so. Your own FT8 checks heard DX 2 of 2 on 17m.", t)
         self.assertIn("On SSB: You heard DX in 1 of 2 checks on 17m. None on 10m (1).", t)     # the skipped 12m is not a check
         self.assertEqual({r["band"]: r["hours"][10][2] for r in p["grid"]}["17m"], True)
-        self.assertNotIn("write off", self.text(self.go(self.rows(7, b17m=lambda h, i: "dx"), wins=[dict(win, open=False)])))
+        self.assertNotIn("write off", self.text(self.go(self.rows(7, b17m=mostly))))                       # rated FAIR: no quarrel
+        self.assertNotIn("write off", self.text(self.go(self.rows(7, b17m=lambda h, i: "dx" if i % 4 else "none", status="poor"))))    # 75%
+        two = [x["evidence"] for x in self.go(self.rows(2, b20m=lambda h, i: "dx", status="poor"))["points"] if "write off" in x["head"]]
+        self.assertEqual(two, ["thin", "moderate"])                      # over 100 quarter hours by night, but only three nights
+
+    def test_low_flux_spells(self):
+        say = lambda n: self.text(self.go(self.rows(3, b20m=lambda h, i: "dx"), wins=[dict(rule="low-sfi", start=str(i)) for i in range(n)]))
+        for n, want in ((0, "no quiet low-flux spell has"), (1, "only one such spell has"), (2, "only two such spells have")):
+            self.assertIn(want, say(n))
+        self.assertNotIn("typical of low", say(3))
+
+    def test_a_night_counts_once(self):
+        table = big.tally(self.rows(3, b40m=lambda h, i: "dx"), self.TZ)
+        self.assertEqual(big.part(table, "40m", [22, 23, 0, 1], night=True)["days"], 4)     # three evenings, and the first small hours
+        self.assertEqual(big.part(table, "40m", [22, 23], night=True)["days"], 3)
+        self.assertEqual(big.part(table, "40m", [9, 10])["days"], 3)
 
     def test_verdicts(self):
         def v(*heard):
