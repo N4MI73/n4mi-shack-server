@@ -310,12 +310,12 @@ class Conditions(unittest.TestCase):
             spec = next(r for r in self.RULES if r["id"] == "season")["any"][0]["near"]
             self.assertEqual(conditions.near_date(parse(ts + ":00Z"), spec), want, ts)
 
-    def feed(self, start, n, band, status, grids, coverage=1):
+    def feed(self, start, n, band, status, grids, coverage=1, tod="day"):
         with rec.db() as c:
             for i in range(n):
                 ts = rec.iso(start + timedelta(minutes=15 * i))
                 c.execute("INSERT INTO feed_slots (ts, coverage) VALUES (?,?)", (ts, coverage))
-                c.execute("INSERT INTO band_slots (ts, band, propmon_status) VALUES (?,?,?)", (ts, band, status))
+                c.execute("INSERT INTO band_slots (ts, band, propmon_status, propmon_tod) VALUES (?,?,?,?)", (ts, band, status, tod))
                 c.executemany("INSERT INTO grid_band_slots (ts, grid, band, receivers, d3, d4) VALUES (?,?,?,?,?,?)",
                               [(ts, "G%d" % j, band, rx, dx, 0) for j, (rx, dx) in enumerate(grids)])
 
@@ -330,6 +330,16 @@ class Conditions(unittest.TestCase):
         self.feed(d + 6 * h, 4, "15m", "good", [(1, 0), (1, 0)])
         self.feed(d + 7 * h, 4, "15m", "good", [(1, 1), (1, 0)])
         self.assertEqual(self.found(), [("poor-but-open", "11-10T15:15", "11-10T21:00", 8, 12), ("good-but-quiet", "11-10T21:15", "11-10T22:00", 4, 4)])
+
+    def test_disagreement_by_night_is_kept_apart(self):
+        d, h = self.DAY1, timedelta(hours=1)
+        self.feed(d, 4, "20m", "poor", [(1, 3), (2, 9)])
+        self.feed(d + 9 * h, 4, "20m", "poor", [(1, 3), (2, 9)], tod="dusk")
+        self.feed(d + 10 * h, 4, "20m", "poor", [(1, 0), (2, 0)], tod="night")
+        self.feed(d + 11 * h, 4, "20m", "poor", [(1, 3), (2, 9)], tod=None)      # time of day unknown: left out
+        self.assertEqual(self.found(), [("poor-but-open", "11-10T15:15", "11-10T16:00", 4, 4), ("poor-but-open-night", "11-11T00:15", "11-11T01:00", 4, 4)])
+        w = [x for x in rec.query_conditions(now=d + 12 * h)["windows"] if x["disagree"]]
+        self.assertEqual({(x["disagree"], x["daytime"]) for x in w}, {("poor", True), ("poor", False)})
 
     def test_piecewise_equals_rebuild(self):
         """Slot by slot as recorded, and all at once after a rule change, give the same windows."""

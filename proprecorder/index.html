@@ -559,20 +559,20 @@ async function loadConditions() {
   const day = iso => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
   const from15 = w => new Date(Date.parse(w.start) - SLOT_MS).toISOString();     // a slot is stamped at its end
   const span = w => { const a = day(from15(w)), b = day(w.last); return w.open ? `since ${a}` : a === b ? a : `${a} – ${b}`; };
-  const kind = { 'poor-but-open': ['POOR', 'poor', 'DX heard'], 'good-but-quiet': ['GOOD', 'good', 'no DX heard'] };
-  const t = table('disagree', ['Band', ['PropMon said', 'col_said'], ['What was heard', 'col_share'], 'When']);
-  const pct = w => Math.round(100 * w.matched / w.checked), rows = d.windows.filter(w => kind[w.rule]);
+  const kind = { poor: ['POOR', 'poor', 'DX heard'], good: ['GOOD', 'good', 'no DX heard'] };
+  const t = table('disagree', ['Band', ['Time', 'col_part'], ['PropMon said', 'col_said'], ['What was heard', 'col_share'], 'When']);
+  const pct = w => Math.round(100 * w.matched / w.checked), rows = d.windows.filter(w => w.disagree);
   const order = BANDS_SWEEP.slice().reverse();
-  rows.sort((a, b) => b.open - a.open || (a.rule < b.rule) - (a.rule > b.rule) || order.indexOf(a.band) - order.indexOf(b.band));
-  if (!rows.length) emptyRow(t, 4, 'No lasting disagreement found.');
+  rows.sort((a, b) => b.open - a.open || b.daytime - a.daytime || (a.disagree < b.disagree) - (a.disagree > b.disagree) || order.indexOf(a.band) - order.indexOf(b.band));
+  if (!rows.length) emptyRow(t, 5, 'No lasting disagreement found.');
   for (const w of rows) {
-    const [said, cls, what] = kind[w.rule], tr = el('tr', w.open ? {} : { class: 'muted' });
-    tr.appendChild(el('td', { class: 'mono' }, w.band)); tr.appendChild(el('td', { class: cls }, said));
+    const [said, cls, what] = kind[w.disagree], tr = el('tr', w.open ? {} : { class: 'muted' });
+    tr.appendChild(el('td', { class: 'mono' }, w.band)); tr.appendChild(el('td', {}, w.daytime ? 'day' : 'dusk to dawn')); tr.appendChild(el('td', { class: cls }, said));
     tr.appendChild(el('td', {}, `${what} ${pct(w)}% of the time it said so (${w.matched} of ${w.checked} quarter hours)`));
     tr.appendChild(el('td', { class: 'mono' }, span(w))); t.appendChild(tr);
   }
   const why = Object.fromEntries(d.rules.map(r => [r.id, r.why]));
-  const t2 = table('windows', ['Condition', 'When', ['Held for', 'col_held'], 'Seen', 'Rule']), others = d.windows.filter(w => !kind[w.rule]);
+  const t2 = table('windows', ['Condition', 'When', ['Held for', 'col_held'], 'Seen', 'Rule']), others = d.windows.filter(w => !w.disagree);
   if (!others.length) emptyRow(t2, 5, 'None yet.');
   for (const w of others) {
     const r = (name, label) => { const v = w.detail[name]; return v ? `${label} ${v[0] === v[1] ? v[0] : v[0] + '–' + v[1]}` : null; };
@@ -661,6 +661,7 @@ const TIPS = {
   col_match: 'Whether what you heard fits PropMon\'s rating. One sweep can fit two ratings: DX on FT8 fits both GOOD and FAIR until SSB decides.',
   summary: 'Take a band and compare its columns. If PropMon is right, there is more DX under Good than under Fair, and more under Fair than under Poor.',
   disagree: 'Bands where PropMon\'s rating and the live feed kept telling different stories, for an hour or more in total.\nThis is evidence for the reviews. PropMon\'s ratings do not change by themselves.',
+  col_part: 'Day is PropMon\'s daytime for that band. The rest is dawn, dusk and night. They are kept apart because a rating can be right by day and wrong at night.',
   col_said: 'The rating PropMon gave at the time.',
   col_share: 'The higher the share, the more often PropMon was off while it gave this rating. "DX heard" means two or more grids each heard at least three stations beyond 4,000 km. Quarter hours with too few receivers listening are left out.',
   windows: 'Periods when the conditions were worth studying, found by fixed rules. A green dot means it is still going on.',

@@ -116,9 +116,18 @@ def holds(test, f):
     return False if False in answers else None if None in answers else True
 
 
+def in_part(rule, is_day):
+    """Whether the rule applies at this time: 'daytime' true = by day, false =
+    the rest, left out = always. Not known (None) means no for either. Day is
+    sun up at home, or for a disagreement PropMon's own 'day' for that band,
+    which leaves out the hours around sunrise and sunset."""
+    want = rule.get("daytime")
+    return want is None or (is_day is not None and bool(is_day) == want)
+
+
 def matches(rule, slot, f):
     """True, False or None (unknown or not applicable) for an all-band rule."""
-    if rule.get("daytime") and not slot["sun_up"]:
+    if not in_part(rule, slot["sun_up"]):
         return None
     answers = [holds(t, f) for t in rule["any"]]
     return True if True in answers else None if None in answers else False
@@ -227,15 +236,17 @@ def update(conn, rules):
     todo = pending("feed_slots", "conditions_feed")
     if todo and paired:
         ratings, grids = {}, {}
-        for r in conn.execute("SELECT ts, band, propmon_status FROM band_slots WHERE ts > ? AND ts <= ?", todo):
-            ratings[r["ts"], r["band"]] = r["propmon_status"]
+        for r in conn.execute("SELECT ts, band, propmon_status, propmon_tod FROM band_slots WHERE ts > ? AND ts <= ?", todo):
+            ratings[r["ts"], r["band"]] = r["propmon_status"], r["propmon_tod"] and r["propmon_tod"] == "day"
         for r in conn.execute("SELECT ts, band, receivers, d3 + d4 AS dx FROM grid_band_slots WHERE ts > ? AND ts <= ?", todo):
             grids.setdefault((r["ts"], r["band"]), []).append((r["receivers"], r["dx"]))
         for s in conn.execute("SELECT ts, coverage FROM feed_slots WHERE ts > ? AND ts <= ? ORDER BY ts", todo).fetchall():
             for r in paired if (s["coverage"] or 0) >= 1 else ():
                 for band in r["bands"]:
                     key = s["ts"], band
-                    wins.add(conn, r, band, s["ts"], disagrees(r["disagree"], ratings.get(key), grids.get(key, [])))
+                    status, is_day = ratings.get(key, (None, None))
+                    if in_part(r, is_day):
+                        wins.add(conn, r, band, s["ts"], disagrees(r["disagree"], status, grids.get(key, [])))
             set_to = s["ts"]
         set_meta(conn, "conditions_feed", set_to)
         more = True
@@ -255,7 +266,7 @@ def query(conn, rules, now, days):
                           (iso(now - timedelta(days=days)),)):
         r = by_id.get(w["rule"])
         if r and w["matched"] >= r.get("min_slots", 1):
-            out.append({"rule": w["rule"], "title": r["title"], "band": w["band"], "start": w["start"], "last": w["last"],
+            out.append({"rule": w["rule"], "title": r["title"], "disagree": r.get("disagree"), "daytime": r.get("daytime"), "band": w["band"], "start": w["start"], "last": w["last"],
                         "matched": w["matched"], "checked": w["checked"], "detail": json.loads(w["detail"] or "{}"),
                         "open": now - parse(w["last"]) <= timedelta(hours=r["gap_hours"])})
     return sorted(out, key=lambda w: not w["open"])
