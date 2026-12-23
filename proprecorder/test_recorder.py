@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 
 _tmp = tempfile.mkdtemp()
 os.environ["DB_PATH"] = os.path.join(_tmp, "t.db")
+import bigpicture as big                    # noqa: E402
 import conditions                           # noqa: E402
 import recorder as rec                      # noqa: E402
 from feed import FLUSH_DELAY_SEC, GridFeed  # noqa: E402
@@ -373,6 +374,145 @@ class Conditions(unittest.TestCase):
             w = rec.query_conditions(now=self.DAY1 + timedelta(hours=hours))["windows"]
             self.assertEqual([(x["rule"], x["open"], x["detail"]["sfi"]) for x in w], [("low-sfi", is_open, [95, 95])])
         self.assertIn("condition_windows", rec.export_csv())
+
+
+class BigPicture(unittest.TestCase):
+    TZ = timezone(timedelta(hours=-5))
+    RISE, SET = parse("2026-12-22T12:29:36Z"), parse("2026-12-22T22:25:17Z")
+    START = datetime(2026, 12, 15, 5, 15, tzinfo=UTC)       # the quarter hour that begins at midnight in EM83
+
+    def rows(self, days, start=None, status="fair", tod=lambda h: "day" if 9 <= h < 16 else "night", **share):
+        """Feed rows for `days` days; share: band=f(local hour, i) giving 'dx', 'none' or None (nobody listening)."""
+        out = []
+        for i in range(96 * days):
+            ts = (start or self.START) + timedelta(minutes=15 * i)
+            h = i // 4 % 24
+            for b, f in share.items():
+                v = f(h, i)
+                out.append((rec.iso(ts), b[1:], 0 if v is None else 3, 2 if v == "dx" else 1, status, tod(h)))
+        return out
+
+    def go(self, rows, before=(), slots=((84, 1),), slots_before=((84, 1),), sweeps=(), wins=(), now="2026-12-22T05:15:00Z", detail=None):
+        for s in sweeps:
+            s.update(hour=parse(s["ts"]).astimezone(self.TZ).hour, inferred=s.get("inferred", 0))
+        return big.picture(rows, before, slots, slots_before, sweeps, wins, self.RISE, self.SET, self.TZ, detail, parse(now))
+
+    def text(self, p):
+        return " | ".join([p["short"], p["conditions"], p["change"], *(x["head"] + ": " + x["text"] for x in p["points"]), *p["unknown"]])
+
+    def test_day_and_dark_hours(self):
+        day, dark = big.parts(self.RISE, self.SET, self.TZ)
+        self.assertEqual((day, dark[0], dark[-1]), (list(range(9, 16)), 19, 5))
+        day, dark = big.parts(parse("2026-06-21T10:20:00Z"), parse("2026-06-22T00:45:00Z"), timezone(timedelta(hours=-4)))
+        self.assertEqual((day[0], day[-1], dark), (8, 18, [22, 23, 0, 1, 2, 3, 4]))
+
+    def test_words_follow_the_numbers(self):
+        rows = self.rows(7, b20m=lambda h, i: "dx", b15m=lambda h, i: "dx" if 7 <= h < 18 else "none",
+                         b12m=lambda h, i: "dx" if i % 4 == 0 else "none", b10m=lambda h, i: "dx" if i % 2 else "none", b17m=lambda h, i: None)
+        p = self.go(rows)
+        self.assertEqual(p["short"], "Despite the low solar flux, 20m and 15m still carry DX nearly all day on FT8. "
+                                     "10m does so only part of the time. 12m is mostly closed. After dark, 20m is the best for DX.")
+        t = self.text(p)
+        for part in ("By day (9 AM to 4 PM): Start on 20m or 15m. Stations near you heard DX there 100% of the time.", "50% of the time on 10m",
+                     "only 25% of the time on 12m", "15m fades around 6 PM", "by day: too little was recorded",
+                     "did not listen on SSB in this period", "no earlier period"):
+            self.assertIn(part, t)
+        self.assertEqual({x["evidence"] for x in p["points"]}, {"strong"})
+        g = {r["band"]: r["hours"] for r in p["grid"]}
+        self.assertEqual((g["15m"][6][:2], g["15m"][7][:2], g["15m"][17][:2], g["15m"][18][:2]), ([28, 0], [28, 100], [28, 100], [28, 0]))
+        self.assertEqual(g["17m"][12], [0, None, None])
+
+    def test_evidence_and_nothing(self):
+        p = self.go(self.rows(2, b20m=lambda h, i: "dx"))
+        self.assertEqual([x["evidence"] for x in p["points"]], ["thin", "moderate"])     # two days; parts of three nights
+        p = self.go([], slots=())
+        self.assertEqual((p["points"], p["changed"]), ([], []))
+        self.assertIn("Not enough", p["short"]); self.assertIn("No solar data", p["conditions"])
+
+    def test_flux_words(self):
+        for sfi, want in (((84, 90, 105), "Low solar flux"), ((84, 90, 130), "Mostly low"), ((120, 130, 149), "Moderate"), ((90, 120, 130), "Mostly moderate"),
+                          ((155, 160, 170), "High"), ((140, 160, 170), "Mostly high")):
+            self.assertTrue(big.conditions_text(list(sfi), [1.33]).startswith(want), (sfi, big.conditions_text(list(sfi), [1])))
+        self.assertNotIn("low solar", self.go(self.rows(5, b15m=lambda h, i: "dx"), slots=((130, 1),))["short"])
+        only20 = self.go(self.rows(7, b20m=lambda h, i: "dx", b15m=lambda h, i: "none"))["short"]
+        self.assertTrue(only20.startswith("By day, 20m carries DX nearly all day on FT8. 15m is mostly closed."), only20)
+        dim = self.go(self.rows(7, b20m=lambda h, i: "none", b40m=lambda h, i: "dx" if i % 4 < 3 and not 6 <= h < 19 else "none"))["short"]
+        self.assertIn("After dark, 40m carries DX more often than not.", dim)
+
+    def test_change(self):
+        now = self.rows(7, b20m=lambda h, i: "dx", b10m=lambda h, i: "dx" if i % 2 else "none")
+        was = self.rows(7, self.START - timedelta(days=7), b20m=lambda h, i: "dx", b10m=lambda h, i: "dx")
+        p = self.go(now, was, slots_before=((100, 1), (110, 1)))
+        self.assertEqual(p["change"], "SFI went from 100–110 to 84. By day, DX was heard less often on 10m (100% to 50%). 20m stayed about the same.")
+        self.assertEqual(p["changed"], [{"band": "10m", "was": 100, "now": 50}, {"band": "20m", "was": 100, "now": 100}])
+        self.assertEqual(self.go(was, was)["changed"], [])
+
+    def test_ssb_and_disagreement(self):
+        sw = [dict(ts=f"2026-12-{d}T15:00:00Z", band="17m", mode=m, heard=h) for d, m, h in
+              ((16, "FT8", "DX"), (16, "SSB", "DX"), (18, "SSB", "NA only"), (19, "FT8", "DX"))]
+        sw += [dict(ts="2026-12-19T15:00:00Z", band="12m", mode="SSB", heard="Nothing", inferred=1), dict(ts="2026-12-19T15:00:00Z", band="10m", mode="SSB", heard="Nothing")]
+        mostly = lambda h, i: "dx" if i % 10 else "none"
+        p = self.go(self.rows(7, b17m=mostly, status="poor"), sweeps=sw)
+        t = self.text(p)
+        self.assertIn("Don't write off 17m by day when PropMon says POOR: Stations near you still heard DX 90% of the time it said so. Your own FT8 checks heard DX 2 of 2 on 17m.", t)
+        self.assertIn("On SSB: You heard DX in 1 of 2 checks on 17m. None on 10m (1).", t)     # the skipped 12m is not a check
+        self.assertEqual({r["band"]: r["hours"][10][2] for r in p["grid"]}["17m"], True)
+        self.assertNotIn("write off", self.text(self.go(self.rows(7, b17m=mostly))))                       # rated FAIR: no quarrel
+        self.assertNotIn("write off", self.text(self.go(self.rows(7, b17m=lambda h, i: "dx" if i % 4 else "none", status="poor"))))    # 75%
+        two = [x["evidence"] for x in self.go(self.rows(2, b20m=lambda h, i: "dx", status="poor"))["points"] if "write off" in x["head"]]
+        self.assertEqual(two, ["thin", "moderate"])                      # over 100 quarter hours by night, but only three nights
+
+    def test_low_flux_spells(self):
+        say = lambda n: self.text(self.go(self.rows(3, b20m=lambda h, i: "dx"), wins=[dict(rule="low-sfi", start=str(i)) for i in range(n)]))
+        for n, want in ((0, "no quiet low-flux spell has"), (1, "only one such spell has"), (2, "only two such spells have")):
+            self.assertIn(want, say(n))
+        self.assertNotIn("typical of low", say(3))
+
+    def test_a_night_counts_once(self):
+        table = big.tally(self.rows(3, b40m=lambda h, i: "dx"), self.TZ)
+        self.assertEqual(big.part(table, "40m", [22, 23, 0, 1], night=True)["days"], 4)     # three evenings, and the first small hours
+        self.assertEqual(big.part(table, "40m", [22, 23], night=True)["days"], 3)
+        self.assertEqual(big.part(table, "40m", [9, 10])["days"], 3)
+
+    def test_verdicts(self):
+        def v(*heard):
+            return [r for _, _, r in big.verdicts([dict(ts=f"2026-12-20T15:{m:02d}:00Z", band=b, mode=mode, heard=h, inferred=i) for m, b, mode, h, i in heard])]
+        self.assertEqual(v((0, "20m", "FT8", "DX", 0), (30, "20m", "SSB", "DX", 0)), ["good"])
+        self.assertEqual(v((0, "20m", "SSB", "Nothing", 0), (30, "20m", "FT8", "DX", 0)), ["fair"])
+        self.assertEqual(v((0, "20m", "FT8", "NA only", 0), (30, "20m", "SSB", "NA only", 0)), ["fair"])
+        self.assertEqual(v((0, "20m", "FT8", "NA only", 0), (30, "20m", "SSB", "Nothing", 0)), ["poor"])
+        self.assertEqual(v((0, "20m", "FT8", "DX", 0)), []); self.assertEqual(v((0, "20m", "SSB", "Nothing", 0)), [])
+        self.assertEqual(v((0, "20m", "SSB", "Nothing", 1)), ["poor"]); self.assertEqual(v((0, "20m", "SSB", "DX", 0)), ["good"])
+        self.assertEqual(v((0, "20m", "FT8", "DX", 0), (50, "20m", "SSB", "Nothing", 0)), [])      # too far apart
+        self.assertEqual(v((0, "30m", "FT8", "DX", 0)), []); self.assertEqual(v((0, "20m", "FT8", "DX", 0), (5, "17m", "SSB", "Nothing", 0)), [])
+
+    def test_scoreboard(self):
+        s = big.scoreboard([("20m", "good", "good", "poor"), ("20m", "fair", "good", "fair"), ("10m", "poor", "poor", "good")])
+        self.assertEqual(s["all"], {"n": 3, "propmon": {"exact": 2, "high": 1, "low": 0}, "hamqsl": {"exact": 1, "high": 1, "low": 1}})
+        self.assertEqual([b["band"] for b in s["bands"]], ["10m", "20m"])
+        self.assertIsNone(big.scoreboard_text(s["all"]))
+
+    def test_from_the_database(self):
+        if os.path.exists(rec.DB_PATH):
+            os.remove(rec.DB_PATH)
+        rec.init_db()
+        now = datetime(2026, 12, 22, 20, 5, tzinfo=UTC)
+        self.assertIn("note", rec.query_picture(now=now))                 # nothing recorded yet
+        self.assertEqual(rec.query_scoreboard(now=now)["all"]["n"], 0)
+        with rec.db() as c:
+            for i in range(200):
+                ts = rec.iso(now.replace(minute=0) - timedelta(minutes=15 * i))
+                c.execute("INSERT INTO slots (ts, sfi, k_index, sun_up, inputs) VALUES (?,84,1,1,?)",
+                          (ts, json.dumps({"sun": {"sunrise": "2026-12-22T12:29:36Z", "sunset": "2026-12-22T22:25:17Z"}})))
+                c.execute("INSERT INTO feed_slots (ts, coverage) VALUES (?,?)", (ts, 1 if i < 100 else 0.5))
+                c.execute("INSERT INTO band_slots (ts, band, propmon_status, hamqsl_day, hamqsl_night) VALUES (?,'20m','fair','good','poor')", (ts,))
+                c.executemany("INSERT INTO grid_band_slots (ts, grid, band, receivers, d3, d4) VALUES (?,?,'20m',1,2,?)", [(ts, "A", 1), (ts, "B", 1), (ts, "C", 0)])
+            c.execute("INSERT INTO sweeps (ts, band, mode, heard, antenna, created) VALUES ('2026-12-22T15:00:00Z','20m','SSB','NA only','EFHW','x')")
+            c.execute("INSERT INTO sweeps (ts, band, mode, heard, antenna, created) VALUES ('2026-12-22T15:00:00Z','20m','SSB','DX','Hexbeam','x')")
+        p = rec.query_picture(now=now)
+        self.assertEqual(sum(h[0] for r in p["grid"] for h in r["hours"]), 100)      # incomplete slots are left out
+        self.assertEqual(p["start"], rec.iso(now.replace(minute=0) - timedelta(minutes=15 * 100)))
+        self.assertEqual(rec.query_scoreboard(now=now)["all"], {"n": 1, "propmon": {"exact": 1, "high": 0, "low": 0}, "hamqsl": {"exact": 0, "high": 1, "low": 0}})
 
 
 class Suggestions(unittest.TestCase):
