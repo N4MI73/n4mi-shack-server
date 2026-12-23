@@ -12,7 +12,9 @@
 #
 # Every 15 minutes it records PropMon's band ratings, HamQSL's global ratings
 # and what PSKReporter receivers in grid EM83 actually heard, and keeps Dan's
-# manual band sweeps and station log. Page (tabs #now, #sweeps, #accuracy,
+# manual band sweeps and station log. It also marks periods worth a closer look
+# (low SFI, storms, PropMon against what was heard; rules in sweep_rules.json,
+# "conditions"). Page (tabs #now, #sweeps, #accuracy,
 # #station): http://192.168.6.30:8088/
 #
 # The image is built on GitHub by .github/workflows/build-images.yml and pulled

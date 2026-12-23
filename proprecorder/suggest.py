@@ -3,9 +3,10 @@ Suggested sweeps (HSA-043): which bands and times would help the reviews most
 =============================================================================
 
 Pure functions, no database or network, so the rules can be tested. The rules
-are data (sweep_rules.json). Three sources, in rank order: dated campaigns,
+are data (sweep_rules.json). Four sources, in rank order: open condition
+windows (low SFI, storms and so on; conditions.py, HSA-004), dated campaigns,
 standing focus, and coverage gaps (bands and times of day with few sweeps in
-the last month). Condition windows (low SFI, storms) join in Phase 2 (HSA-004).
+the last month).
 
 A suggestion covers one window (say, today's dusk). It is ticked off when its
 bands have a sweep in that window, whether or not the sweep was started from
@@ -63,7 +64,7 @@ def sessions(sweeps, period, sunrise, sunset, since, before):
     return {b: len(v) for b, v in seen.items()}
 
 
-def suggest(now, sunrise, sunset, sweeps, rules):
+def suggest(now, sunrise, sunset, sweeps, rules, open_windows=()):
     wins = windows(sunrise, sunset, now)
     horizon = now + timedelta(hours=rules.get("horizon_hours", 18))
     taken, out = {}, []
@@ -102,6 +103,22 @@ def suggest(now, sunrise, sunset, sweeps, rules):
         n = sessions(sweeps, rule["period"], sunrise, sunset, since, w[0] if w else now)
         return min(n.get(b, 0) for b in rule["bands"]) >= rule["want"]
 
+    for c in rules.get("conditions", []):
+        ours, sw = [w for w in open_windows if w["rule"] == c["id"]], c.get("sweep")
+        if not ours or not sw:
+            continue
+        soonest = [(next_window(p), p) for p in sw["periods"] if next_window(p)]
+        if not soonest:
+            continue
+        w, period = min(soonest)
+        bands = []
+        for b in sw["bands"]:      # a rule about single bands asks only for those with an open window
+            since = [parse(o["start"]) for o in ours if o["band"] in ("", b)]
+            if since and sum(sessions(sweeps, p, sunrise, sunset, min(since), w[0]).get(b, 0)
+                             for p in sw["periods"]) < sw["want"]:
+                bands.append(b)
+        if bands:
+            offer("condition", sw["id"], sw["title"], bands, sw["modes"], period, sw["reason"])
     for r in rules.get("campaigns", []):
         first = datetime.fromisoformat(r["from"]).replace(tzinfo=timezone.utc)
         last = datetime.fromisoformat(r["until"]).replace(tzinfo=timezone.utc) + DAY

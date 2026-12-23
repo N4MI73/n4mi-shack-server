@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 
 _tmp = tempfile.mkdtemp()
 os.environ["DB_PATH"] = os.path.join(_tmp, "t.db")
+import conditions                           # noqa: E402
 import recorder as rec                      # noqa: E402
 from feed import FLUSH_DELAY_SEC, GridFeed  # noqa: E402
 from suggest import parse, suggest, windows  # noqa: E402
@@ -246,11 +247,145 @@ class Sweeps(unittest.TestCase):
         self.check(False, inferred=True); self.check(False, mode="SSB", heard="DX", inferred=True)
 
 
+class Conditions(unittest.TestCase):
+    RULES = rec.SWEEP_RULES["conditions"]
+    DAY1 = datetime(2026, 11, 10, 15, 15, tzinfo=UTC)
+
+    def setUp(self):
+        if os.path.exists(rec.DB_PATH):
+            os.remove(rec.DB_PATH)
+        rec.init_db()
+
+    def slots(self, start, n, sfi=120, k=1, sun=1, **inputs):
+        with rec.db() as c:
+            c.executemany("INSERT OR REPLACE INTO slots (ts, sfi, k_index, sun_up, inputs) VALUES (?,?,?,?,?)",
+                          [(rec.iso(start + timedelta(minutes=15 * i)), sfi, k, sun, json.dumps(inputs) if inputs else None) for i in range(n)])
+
+    def found(self, rule=None):
+        rec.update_conditions()
+        with rec.db() as c:
+            return [(r["rule"], r["start"][5:16], r["last"][5:16], r["matched"], r["checked"]) for r in
+                    c.execute("SELECT * FROM condition_windows ORDER BY start") if rule in (None, r["rule"])]
+
+    def test_rules_file(self):
+        known = {f + s for f in ("sfi", "k", "g", "r", "s", "recovery") for s in ("_min", "_max")} | {"near"}
+        self.assertEqual(len({r["id"] for r in self.RULES}), len(self.RULES))
+        for r in self.RULES:
+            self.assertTrue(r["title"] and r["why"] and r["gap_hours"] and ("any" in r) != ("disagree" in r), r["id"])
+            for t in r.get("any", []):
+                self.assertLessEqual(set(t), known, r["id"])
+            for s in [r["sweep"]] if "sweep" in r else []:
+                self.assertTrue(s["bands"] and set(s["bands"]) <= set(rec.BAND_NAMES) and s["want"] and s["reason"], r["id"])
+                self.assertLessEqual(set(s["periods"]), set(windows(*[parse("2026-12-22T%d:00:00Z" % h) for h in (12, 22, 15)])))
+
+    def test_low_flux_spell(self):
+        d = self.DAY1
+        self.slots(d, 8, sfi=105, k=2)
+        self.slots(d + timedelta(hours=10), 8, sfi=95, k=0, sun=0)       # night: not judged
+        self.slots(d + timedelta(days=1), 4, sfi=95, k=3)                # a disturbed hour: judged, no match
+        self.slots(d + timedelta(days=1, hours=1), 4, sfi=0)             # feed fault: unknown
+        self.slots(d + timedelta(days=1, hours=2), 4, sfi=94)
+        self.assertEqual(self.found("low-sfi"), [("low-sfi", "11-10T15:15", "11-11T18:00", 12, 16)])
+        self.slots(d + timedelta(days=5), 4, sfi=94)                     # more than two days later: a new spell
+        self.assertEqual(len(self.found("low-sfi")), 2)
+
+    def test_storm_and_blackout(self):
+        d, noaa = self.DAY1, lambda **k: {"current": {x: {"scale": v} for x, v in k.items()}}
+        self.slots(d, 4, k=4)                                            # before inputs were stored
+        self.slots(d + timedelta(hours=1), 4, k=2, recovery_active=True, noaa=noaa(G=0, R=0, S=0))
+        self.slots(d + timedelta(hours=2), 4, k=1, recovery_active=False, noaa=noaa(G=0, R=0, S=0))
+        self.slots(d + timedelta(hours=3), 1, k=1, recovery_active=False, noaa=noaa(G=0, R=0, S=0), solar={"xray": "M5.4"})
+        self.slots(d + timedelta(hours=4), 1, k=1, recovery_active=False, noaa=noaa(G=0, R="1", S="1"), solar={"xray": "C9"})
+        self.assertEqual(self.found(), [("storm", "11-10T15:15", "11-10T17:00", 8, 8), ("blackout", "11-10T18:15", "11-10T19:15", 2, 2)])
+        for x, want in (("A1", 0), ("M1.0", 1), ("M5", 2), ("X2.3", 3), ("", None), (None, None), ("M", None), ("?9", None)):
+            self.assertEqual(conditions.flare_scale(x), want, x)
+
+    def test_odd_inputs_are_unknown(self):
+        for i, odd in enumerate(({"noaa": ["changed"]}, {"noaa": {"current": {"G": 3}}}, {"solar": "x"})):
+            self.slots(self.DAY1 + timedelta(hours=i), 1, **odd)
+        self.assertEqual(self.found(), [])
+
+    def test_season(self):
+        for ts, want in (("2026-12-06T23:45", False), ("2026-12-07T00:00", True), ("2027-01-04T23:45", True), ("2027-01-05T00:00", False)):
+            spec = next(r for r in self.RULES if r["id"] == "season")["any"][0]["near"]
+            self.assertEqual(conditions.near_date(parse(ts + ":00Z"), spec), want, ts)
+
+    def feed(self, start, n, band, status, grids, coverage=1):
+        with rec.db() as c:
+            for i in range(n):
+                ts = rec.iso(start + timedelta(minutes=15 * i))
+                c.execute("INSERT INTO feed_slots (ts, coverage) VALUES (?,?)", (ts, coverage))
+                c.execute("INSERT INTO band_slots (ts, band, propmon_status) VALUES (?,?,?)", (ts, band, status))
+                c.executemany("INSERT INTO grid_band_slots (ts, grid, band, receivers, d3, d4) VALUES (?,?,?,?,?,?)",
+                              [(ts, "G%d" % j, band, rx, dx, 0) for j, (rx, dx) in enumerate(grids)])
+
+    def test_disagreement(self):
+        d, h = self.DAY1, timedelta(hours=1)
+        self.feed(d, 4, "15m", "poor", [(1, 3), (2, 9), (0, 0)])
+        self.feed(d + h, 4, "15m", "poor", [(1, 2), (2, 9)])             # one grid only: judged, no match
+        self.feed(d + 2 * h, 4, "15m", "poor", [(4, 9), (0, 0)])         # one grid listening: unknown
+        self.feed(d + 3 * h, 4, "15m", "poor", [(1, 3), (2, 9)], coverage=0.5)   # feed incomplete: left out
+        self.feed(d + 4 * h, 4, "15m", "fair", [(1, 3), (2, 9)])
+        self.feed(d + 5 * h, 4, "15m", "poor", [(1, 3), (2, 9)])
+        self.feed(d + 6 * h, 4, "15m", "good", [(1, 0), (1, 0)])
+        self.feed(d + 7 * h, 4, "15m", "good", [(1, 1), (1, 0)])
+        self.assertEqual(self.found(), [("poor-but-open", "11-10T15:15", "11-10T21:00", 8, 12), ("good-but-quiet", "11-10T21:15", "11-10T22:00", 4, 4)])
+
+    def test_piecewise_equals_rebuild(self):
+        """Slot by slot as recorded, and all at once after a rule change, give the same windows."""
+        import random
+        rnd, d = random.Random(4), self.DAY1
+        for i in range(3000):
+            t = d + timedelta(minutes=15 * i)
+            if i % 60 == 0:
+                sfi, k = rnd.choice([90, 104, 106, 120, 151]), rnd.choice([0, 1, 2, 3, 3, 4])
+            self.slots(t, 1, sfi=sfi, k=k, sun=int(t.hour in range(12, 22)))
+            if i % 50 == 0:
+                rec.update_conditions()
+        a = self.found()
+        with rec.db() as c:
+            conditions.set_meta(c, "conditions_rules", "older rules")
+        self.assertEqual(self.found(), a)
+        self.assertGreater(len(a), 5)
+
+    def test_text_changes_do_not_rebuild(self):
+        other = json.loads(json.dumps(self.RULES))
+        other[0]["title"] = "x"; other[0]["sweep"]["want"] = 9
+        self.assertEqual(conditions.signature(other), conditions.signature(self.RULES))
+        other[3]["any"][0]["sfi_max"] = 100
+        self.assertNotEqual(conditions.signature(other), conditions.signature(self.RULES))
+
+    def test_page_data(self):
+        self.slots(self.DAY1, 8, sfi=95)
+        self.slots(self.DAY1 + timedelta(hours=3), 1, k=4)               # under min_slots: stored, not shown
+        rec.update_conditions()
+        for hours, is_open in ((10, True), (72, False)):
+            w = rec.query_conditions(now=self.DAY1 + timedelta(hours=hours))["windows"]
+            self.assertEqual([(x["rule"], x["open"], x["detail"]["sfi"]) for x in w], [("low-sfi", is_open, [95, 95])])
+        self.assertIn("condition_windows", rec.export_csv())
+
+
 class Suggestions(unittest.TestCase):
     RISE, SET = parse("2026-12-22T12:33:00Z"), parse("2026-12-22T22:27:00Z")
 
-    def go(self, now, sweeps=()):
-        return suggest(parse(now), self.RISE, self.SET, list(sweeps), rec.SWEEP_RULES)
+    LOW = [{"rule": "low-sfi", "band": "", "start": "2026-12-14T13:00:00Z"}]
+
+    def go(self, now, sweeps=(), wins=None):
+        return suggest(parse(now), self.RISE, self.SET, list(sweeps), rec.SWEEP_RULES, self.LOW if wins is None else wins)
+
+    def test_conditions(self):
+        now = "2026-12-22T15:00:00Z"
+        self.assertNotIn("condition", [x["kind"] for x in self.go(now, wins=[])])
+        poor = [{"rule": "poor-but-open", "band": b, "start": "2026-12-20T13:00:00Z"} for b in ("40m", "17m", "15m")]
+        s = {x["id"].split("@")[0]: x for x in self.go(now, wins=self.LOW + poor)}
+        self.assertEqual(s["low-sfi-day"]["bands"], ["15m", "12m", "10m"])
+        self.assertEqual(s["poor-but-open"]["bands"], ["17m"])           # 15m is already asked for; 40m is not on its list
+        storm = self.go(now, wins=[{"rule": "storm", "band": "", "start": "2026-12-22T09:00:00Z"}])
+        self.assertEqual([(x["id"], x["period"]) for x in storm if x["kind"] == "condition"], [("storm@2026-12-22", "dusk")])
+        done = [{"ts": f"2026-12-{d}T14:00:00Z", "band": "17m", "mode": "FT8"} for d in (20, 21)]
+        self.assertIn("poor-but-open", " ".join(x["id"] for x in self.go(now, done, poor)))
+        done.append(dict(done[0], ts="2026-12-20T21:00:00Z"))            # same day again: still two sessions
+        self.assertIn("17m", str([x["bands"] for x in self.go(now, done, poor) if x["kind"] == "condition"]))
 
     def test_windows_tile_the_day(self):
         w = windows(self.RISE, self.SET, parse("2026-12-22T15:00:00Z"))
