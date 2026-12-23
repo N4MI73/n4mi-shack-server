@@ -392,6 +392,9 @@ class Suggestions(unittest.TestCase):
         self.assertEqual(s["poor-but-open"]["bands"], ["17m"])           # 15m is already asked for; 40m is not on its list
         storm = self.go(now, wins=[{"rule": "storm", "band": "", "start": "2026-12-22T09:00:00Z"}])
         self.assertEqual([(x["id"], x["period"]) for x in storm if x["kind"] == "condition"], [("storm@2026-12-22", "dusk")])
+        night = [{"rule": "poor-but-open-night", "band": b, "start": "2026-12-15T06:45:00Z"} for b in ("20m", "17m")]
+        s = {x["id"]: x for x in self.go("2026-12-22T21:00:00Z", wins=night)}["poor-but-open-evening@2026-12-22"]
+        self.assertEqual((s["bands"], s["period"], s["start"]), (["20m"], "evening", "2026-12-22T23:27:00Z"))
         done = [{"ts": f"2026-12-{d}T14:00:00Z", "band": "17m", "mode": "FT8"} for d in (20, 21)]
         self.assertIn("poor-but-open", " ".join(x["id"] for x in self.go(now, done, poor)))
         done.append(dict(done[0], ts="2026-12-20T21:00:00Z"))            # same day again: still two sessions
