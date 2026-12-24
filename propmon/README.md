@@ -1,11 +1,14 @@
 # PropMon
 **Propagation & Tower Alert Backend** — N4MI | Dan Marshall
 
+This is a technical README. PropMon has no page of its own, so there is no user
+guide: you see its ratings on the [Propagation Dashboard](../dashboard/README.md),
+whose [user guide](../dashboard/USER_GUIDE.md) explains the ratings and alerts.
+
 A small, always-on Docker service that fetches HF propagation and tower/weather safety data on a
 timer, applies band-condition rating logic, and serves the result as flat JSON. No UI, no
 persistence beyond an in-memory cache of the last successful fetch. Runs on the NAS, independent
-of both shack computers, so consumers stay working even when the ham computer's own
-`dashboard_server.py` is stopped. Port **8076**.
+of both shack computers. Port **8076**.
 
 ---
 
@@ -35,11 +38,16 @@ history. Until then it was built by Portainer's Repository build method.
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `TEMPEST_TOKEN` | Only for tower/weather alerts | WeatherFlow Tempest API token |
+| `TEMPEST_TOKEN` | Only for lightning and wind | WeatherFlow Tempest API token (Tempest: Settings → Data Authorizations) |
+| `RATING_MODEL_PATH` | No | Another rating model file, for tests |
 
 Set this in Portainer's stack environment config, never in the repo. The compose file passes
-it into the container with `TEMPEST_TOKEN=${TEMPEST_TOKEN}`. PropMon still runs and serves
-propagation data without it; tower/weather alerts just stay at `NONE`.
+it into the container with `TEMPEST_TOKEN=${TEMPEST_TOKEN}`. PropMon still runs without it:
+propagation data is unaffected, and tower alerts use National Weather Service alerts alone.
+
+**For your own station,** change the constants near the top of `propmon_server.py`:
+`TEMPEST_STATION_ID`, `NWS_ZONE`, `EM83_TZ` and `EM83_LOCATION`. The band thresholds in
+`rating_model.json` were tuned from EM83, so treat them as a starting point elsewhere.
 
 ---
 
@@ -49,11 +57,56 @@ propagation data without it; tower/weather alerts just stay at `NONE`.
 |---|---|
 | `GET /api/instrument/propagation` | Main data endpoint |
 | `GET /healthz` | Liveness check — `{"status": "ok"}` whenever the process is up, regardless of fetch/data state |
-| `GET /api/v2/conditions` | Richer conditions for the dashboard and future displays (added 2026-10-20). Same ratings as v1 plus each band's time of day, geomagnetic penalty and 12-hour recovery state, recent Kp, sun times, Bz, proton/electron flux, aurora, signal noise, geomagnetic field text, NOAA R/S/G scales with the 3-day forecast, and tower detail (every NWS alert, Tempest readings). Additive — v1 is unchanged. Since 2026-11-17 also a top-level `model_version` (the rating model in use). Since 2026-11-07 also a top-level `period` (`dawn`/`day`/`dusk`/`night` — the 40m–6m time of day at EM83; 160m and 80m switch only day/night, see `bands[].tod`). On the NOAA fallback (`source: "noaa"`, summary `"Data unavailable"`) the ratings are not usable and `bands[].tod` is null. Since 2026-12-13 also a top-level **`ratings_available`** (always present): `false` on the NOAA fallback and when HamQSL's SFI is missing or below the model's `sfi_floor` (50) — then `source` stays `"hamqsl"`, `solar.sfi` is null, `summary` is `"Data unavailable"`, all bands `poor` with `tod` null and `geomagnetic.penalty` null. Test `ratings_available` (or `summary == "Data unavailable"`), not only `source` |
+| `GET /api/v2/conditions` | Fuller data for dashboards and displays; see [v2](#v2-apiv2conditions) below |
 
-**Consumers** (check each before changing an endpoint): the ESP32 Propagation Monitor and DX Monitor (v1); the Ham Ops Console (v1, moving to v2); the Propagation Dashboard on n4misrv (v2, since 2026-11-07); the Propagation Recorder (v2, temporary). The v1 contract: same 10-band order and names, statuses only `good`/`fair`/`poor`, a non-empty `alerts` array, and the fields `updated`, `summary`, `sfi`, `a_index`, `k_index`, `sunspots`, `xray`, `solar_wind` unchanged.
+### Who reads it
 
-### Response shape
+Check each of these before changing an endpoint.
+
+| Consumer | Reads |
+|---|---|
+| ESP32 Propagation Monitor | v1 |
+| DX Monitor (band dots) | v1 |
+| Propagation Dashboard | v2 |
+| Propagation Recorder | v2 |
+| Ham Ops Console, at home | v2 |
+
+**The v1 contract:** the same 10 bands in the same order and with the same names; statuses only
+`good`, `fair` or `poor`; a non-empty `alerts` array; and the fields `updated`, `summary`, `sfi`,
+`a_index`, `k_index`, `sunspots`, `xray` and `solar_wind` unchanged.
+
+**v2 is a contract too:** fields may be added, never renamed or removed.
+
+### v2: `/api/v2/conditions`
+
+The same ratings as v1, plus:
+
+- **For each band:** its time of day, in `bands[].tod`
+- **Geomagnetic:** the penalty, the 12-hour recovery state and recent Kp
+- **Solar extras from HamQSL:** Bz, proton and electron flux, aurora, signal noise, geomagnetic
+  field text
+- **NOAA R/S/G scales,** with the 3-day forecast
+- **Sun times** at EM83
+- **Tower detail:** every NWS alert, and the Tempest readings
+
+| Top-level field | Meaning |
+|---|---|
+| `period` | `dawn`, `day`, `dusk` or `night`: the 40m–6m time of day at EM83. 160m and 80m have only day and night, in `bands[].tod` |
+| `model_version` | The rating model in use |
+| `ratings_available` | Always present. `false` when the ratings must not be used |
+
+**Test `ratings_available`** (or `summary == "Data unavailable"`), not only `source`. It is `false`
+in two cases:
+
+| Case | What v2 sends |
+|---|---|
+| HamQSL is down and NOAA is the fallback | `source` is `"noaa"` |
+| HamQSL's SFI is missing or below the model's `sfi_floor` (50) | `source` stays `"hamqsl"`, `solar.sfi` is null |
+
+In both, `summary` is `"Data unavailable"`, all bands are `poor` with `tod` null, and
+`geomagnetic.penalty` is null.
+
+### v1: `/api/instrument/propagation`
 
 ```json
 {
@@ -120,7 +173,7 @@ model elsewhere (the Ham Ops Console's Field Mode engine) can tell when it is ou
 the model's `sfi_floor` (50) is treated as bad data — the bands are not rated, exactly as on the
 NOAA fallback (HamQSL once sent SFI 0 for about three hours, 2026-11-19/20, and every band read
 POOR as if real). v2 shows `ratings_available: false`; v1 sends `sfi` null, summary
-"Data unavailable", ten `poor` bands, and the alert below.
+"Data unavailable", ten `poor` bands, and the "Propagation data unavailable" alert.
 
 - **Time of day (real sun at EM83, `astral`):** 40m–6m: dawn = sunrise ±1 h, dusk = sunset ±1 h,
   day between, night outside. 80m switches at sunset/sunrise; 160m at civil dusk/dawn.
@@ -138,19 +191,35 @@ PropMon's job is ionospheric band condition only.
 
 ---
 
-## Related Projects
+## Tower alert levels
 
-**Consumers of `/api/instrument/propagation`:** the ESP32 instrument below, and the DX Monitor
-server (`dxmon`, NAS port 8083), which reads the band ratings for its condition dots. Keep the
-response shape stable: the firmware expects the same 10-band order every time and a non-empty
-`alerts` array.
+The highest level wins. `tower_status` and the tower entries in `alerts` follow these rules:
+
+| Level | Lightning, last 30 min | Wind gust | NWS alerts |
+|---|---|---|---|
+| `CRITICAL` | | | Tornado Warning or Emergency, Severe Thunderstorm Warning, Extreme Wind Warning, Flash Flood Emergency |
+| `WARNING` | within 40 km | | Severe Thunderstorm Watch, Tornado Watch, High Wind Warning, Flash Flood Warning or Watch |
+| `CAUTION` | within 80 km | 15 m/s (about 35 mph) or more | Wind Advisory, Dense Fog Advisory, Special Weather Statement, other thunderstorm alerts |
+
+"Wind Advisory" is matched as the whole name, so a Lake Wind Advisory doesn't count.
+
+---
+
+## Related Projects
 
 **[N4MI Propagation Monitor](https://github.com/N4MI73/n4mi-propagation-monitor)** — an
 ESP32-based desktop hardware instrument (LilyGO T-Encoder Pro, round AMOLED display) that polls
-this service's `/api/instrument/propagation` endpoint to drive a live propagation display. This is
-PropMon's primary consumer today, but PropMon itself is general-purpose — anything that can make
+this service's `/api/instrument/propagation` endpoint to drive a live propagation display. PropMon
+was built for it, but is general-purpose — anything that can make
 an HTTP GET request can use this API. See that repo's own README for firmware setup and current
 build status.
+
+---
+
+## Running without Docker
+
+`pip install -r requirements.txt`, set `TEMPEST_TOKEN` if you have one, then
+`python propmon_server.py`. Keep `rating_model.json` next to it.
 
 ---
 
