@@ -15,7 +15,7 @@
 # manual band sweeps and station log. It also marks periods worth a closer look
 # (low SFI, storms, PropMon against what was heard; rules in sweep_rules.json,
 # "conditions"). Page (tabs #picture, #now, #sweeps, #accuracy,
-# #station): http://192.168.6.30:8088/
+# #station, #guide): http://192.168.6.30:8088/
 #
 # The image is built on GitHub by .github/workflows/build-images.yml and pulled
 # from ghcr.io. Update: change code on GitHub, wait for the green "Build images"

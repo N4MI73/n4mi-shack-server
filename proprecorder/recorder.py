@@ -957,8 +957,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(url.query)
-        if url.path in ("/", "/index.html"):
-            with open(os.path.join(HERE, "index.html"), "rb") as f:
+        if url.path in ("/", "/index.html", "/guide.html"):
+            with open(os.path.join(HERE, "guide.html" if url.path == "/guide.html" else "index.html"), "rb") as f:
                 return self._send(200, f.read(), "text/html")
         if url.path == "/api/data":
             try:

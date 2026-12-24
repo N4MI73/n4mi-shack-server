@@ -55,6 +55,8 @@
   #form select, #form input[type=text], #form input[type=datetime-local], #form button, .sug button { min-height: 40px; }
   .band { border-top: 1px solid var(--border); padding: 10px 0; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; }
   .band > .mono { font-size: 17px; padding-top: 9px; }
+  .band.want > .mono { color: #001018; background: var(--accent); border-radius: 4px; padding: 6px 0; margin-top: 3px; text-align: center; font-weight: 700; align-self: start; }
+  .band.saved > .mono { color: var(--good); }
   .band .body { display: flex; flex-direction: column; gap: 8px; }
   .line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
   .seg { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -71,6 +73,14 @@
   .save { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0; border-top: 1px solid var(--border); }
   td.wrap { white-space: normal; min-width: 260px; }
   .tall { max-height: 520px; overflow: auto; }
+  /* Guide tab */
+  .guide { font-size: 15px; line-height: 1.6; scroll-margin-top: 8px; }
+  .guide > p, .guide ul, .guide ol, .guide dl { max-width: 75ch; margin: 0 0 10px; }
+  .guide ul, .guide ol { padding-left: 22px; } .guide li { margin-bottom: 6px; }
+  .guide h3 { font-size: 15px; font-weight: 600; margin: 16px 0 6px; }
+  .guide table { width: auto; margin-bottom: 10px; font-size: 14px; } .guide td.wrap { white-space: normal; max-width: 60ch; }
+  .guide .lead { font-size: 18px; } .guide dt { font-weight: 600; } .guide dd { margin: 0 0 8px; }
+  .toc { display: flex; flex-wrap: wrap; gap: 6px 10px; } .toc a { padding: 8px 12px; border: 1px solid var(--border); border-radius: 4px; text-decoration: none; }
   /* Big picture tab */
   #pic-short { font-size: 19px; line-height: 1.5; margin: 4px 0 0; max-width: 75ch; }
   .prose { max-width: 75ch; line-height: 1.6; margin: 0; }
@@ -106,6 +116,7 @@
   <button role="tab" id="tab-sweeps" data-tab="sweeps" data-tip="tab_sweeps" aria-controls="panel-sweeps">Sweeps</button>
   <button role="tab" id="tab-accuracy" data-tab="accuracy" data-tip="tab_accuracy" aria-controls="panel-accuracy">Accuracy</button>
   <button role="tab" id="tab-station" data-tab="station" data-tip="tab_station" aria-controls="panel-station">Station and data</button>
+  <button role="tab" id="tab-guide" data-tab="guide" data-tip="tab_guide" aria-controls="panel-guide">Guide</button>
 </nav>
 <main>
  <div class="panel" id="panel-picture" role="tabpanel" aria-labelledby="tab-picture" hidden>
@@ -238,6 +249,7 @@
     <p class="note" id="home-rx"></p>
   </section>
  </div>
+ <div class="panel" id="panel-guide" role="tabpanel" aria-labelledby="tab-guide" hidden></div>
 </main>
 
 <script>
@@ -428,7 +440,10 @@ function seg(label, nodes, tip) { const s = el('span', { class: 'seg' }); if (la
 function drawBand(band, focusIdx) {
   const f = FORM[band], old = $('band-' + band);
   const row = el('div', { class: 'band', id: 'band-' + band }), body = el('div', { class: 'body' });
-  row.appendChild(el('span', { class: 'mono' }, band)); row.appendChild(body);
+  // Lit: still needed for the suggestion in this mode. Ticked: already saved for it.
+  const asked = SUGGESTION && SUGGESTION.modes.includes(MODE) && SUGGESTION.bands.includes(band), saved = asked && SUGGESTION.saved[MODE].includes(band);
+  if (asked) row.classList.add(saved ? 'saved' : 'want');
+  row.appendChild(el('span', { class: 'mono', ...(asked ? { 'data-tip': saved ? 'band_saved' : 'band_want' } : {}) }, band + (saved ? ' ✓' : ''))); row.appendChild(body);
   // Redraw this band after a change, keeping keyboard focus on the same button.
   const act = fn => ev => { const i = [...row.querySelectorAll('button')].indexOf(ev.currentTarget); stampTime(); fn(); drawBand(band, i); };
   if (MODE === 'SSB' && band === '30m') body.appendChild(el('span', { class: 'note' }, 'No phone on 30m.'));
@@ -490,6 +505,7 @@ function drawForm() {
   $('sw-help').textContent = MODE === 'FT8'
     ? 'Fill only the bands you checked. NA = typical decodes per cycle; DX = distinct DX stations in the sweep. The result follows from the two.'
     : 'Fill only the bands you checked. If FT8 showed nothing at all on a band, use "Skipped, no FT8 activity".';
+  if (SUGGESTION && SUGGESTION.modes.includes(MODE)) $('sw-help').textContent += ' The lit bands are the ones this suggestion asks for.';
   $('sweep-bands').textContent = '';
   const want = SUGGESTION ? SUGGESTION.bands : [];
   [...BANDS_SWEEP].sort((a, b) => want.includes(b) - want.includes(a)).forEach(b => drawBand(b));
@@ -535,6 +551,7 @@ async function saveSweep() {
   if (!j) return;
   msg.textContent = `Saved ${j.saved} band${j.saved === 1 ? '' : 's'} (${MODE}).`; msg.className = 'status good';
   try { localStorage.setItem('antenna', antenna); } catch (e) {}
+  if (SUGGESTION) SUGGESTION.saved[MODE].push(...items.filter(i => i.suggestion).map(i => i.band));
   resetForm(MODE); TIME_TYPED = false; drawForm(); loadSweeps();
 }
 
@@ -551,7 +568,7 @@ function renderSuggestions(d) {
     c.appendChild(el('span', { class: 'muted' }, s.reason));
     if (s.now && !s.done) {
       const b = el('button', { type: 'button', class: 'primary' }, 'Start this sweep');
-      b.addEventListener('click', () => { SUGGESTION = s; setNow(); drawForm(); $('form').scrollIntoView({ behavior: 'smooth' }); });
+      b.addEventListener('click', () => { SUGGESTION = { ...s, saved: { FT8: [], SSB: [] } }; setNow(); drawForm(); $('form').scrollIntoView({ behavior: 'smooth' }); });
       c.appendChild(b);
     }
     box.appendChild(c);
@@ -750,6 +767,23 @@ async function saveLog() {
   if (j) { m.textContent = 'Added.'; m.className = 'status good'; $('log-note').value = ''; delete $('log-time').dataset.typed; loadStation(); }
 }
 
+// ---- Guide tab: guide.html, with the lists that can change taken from the recorder
+async function loadGuide(part) {
+  const box = $('panel-guide');
+  if (!box.firstChild) {
+    let html, d, s;
+    try { const r = await fetch('/guide.html'); if (!r.ok) throw 0; html = await r.text(); [d, s] = await Promise.all([getJson('/api/conditions'), getJson('/api/sweeps')]); }
+    catch (e) { return offline(); }
+    if (box.firstChild) return;
+    box.innerHTML = html;      // our own file, no user data in it
+    const fill = (key, heads, rows) => { const t = box.querySelector(`[data-live=${key}]`), add = (cells, tag) => { const tr = el('tr'); cells.forEach(c => tr.appendChild(el(tag, tag === 'td' ? { class: 'wrap' } : {}, c))); t.appendChild(tr); }; add(heads, 'th'); rows.forEach(r => add(r, 'td')); };
+    fill('rules', ['Condition', 'When it counts'], d.rules.map(r => [r.title, r.why]));
+    const groups = [...new Set(s.regions.map(r => r.group))];
+    fill('regions', ['Area', 'Regions'], groups.map(g => [g, s.regions.filter(r => r.group === g).map(r => r.name).join(', ')]));
+  }
+  const to = part && $('g-' + part); if (to) to.scrollIntoView(); else scrollTo(0, 0);
+}
+
 // ---- Tooltips: one text per data-tip key ----------------------------------
 // Mouse: hover. Keyboard: focus. Tablet: tap a dotted label, or hold a button.
 const TIPS = {
@@ -786,6 +820,9 @@ const TIPS = {
   no_rx: 'Nobody in your grid was listening on this band, so nothing can be said about it. It does not mean the band was dead.',
   own_dx: 'Your own station decoded DX (WSJT-X reports to PSKReporter).',
   suggested: 'Bands and times where a sweep would teach us the most, with the reason. Open condition windows come first. Do what suits you; nothing nags.',
+  tab_guide: 'How to use this page: doing a sweep, reading the charts, and what the words mean.',
+  band_want: 'The suggestion you started asks for this band. You can log the other bands too.',
+  band_saved: 'Saved for this suggestion, in this mode.',
   form: 'Fill only the bands you checked. A band you leave empty is not recorded.\nOn the tablet: tap a dotted label for help, or hold a button.',
   mode_ft8: 'A sweep of the FT8 frequencies. Watch 4 to 6 cycles on each band.',
   mode_ssb: 'A sweep of the phone segments. If you are not sure a station was DX, don\'t count it.',
@@ -858,9 +895,11 @@ const TIPS = {
 })();
 
 // ---- Tabs: #picture, #now, #sweeps, #accuracy, #station (bookmarkable; last one remembered) ---------
-const TABS = ['picture', 'now', 'sweeps', 'accuracy', 'station'];
+const TABS = ['picture', 'now', 'sweeps', 'accuracy', 'station', 'guide'];
 let TAB = null;
-function showTab(name) {
+// #guide/sweep opens the Guide at that section.
+function showTab(hash) {
+  let [name, part] = hash.split('/');
   if (!TABS.includes(name)) name = 'picture';
   TAB = name;
   for (const t of TABS) {
@@ -870,6 +909,7 @@ function showTab(name) {
   $('days-l').hidden = $('dxkm-l').hidden = !(name === 'now' || name === 'accuracy');
   try { localStorage.setItem('tab', name); } catch (e) {}
   refresh();
+  if (name === 'guide') loadGuide(part);
 }
 function refresh() {
   load();   // the status line in the header needs it on every tab

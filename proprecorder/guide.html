@@ -1,0 +1,168 @@
+<!-- The Guide tab (HSA-052). A fragment loaded by index.html; plain HTML, no script.
+     data-live elements are filled from the recorder's own settings, so they can't go stale. -->
+<section class="guide">
+  <h2>GUIDE TO THE PROPAGATION RECORDER</h2>
+  <p class="lead">This page shows what is really being heard near you, and how well the band ratings match it. Your sweeps add the one thing no website can tell: how the bands sound on SSB from your own station.</p>
+  <p class="toc" aria-label="Contents">
+    <a href="#guide/start">Two minutes a day</a> <a href="#guide/picture">Big picture</a> <a href="#guide/sweep">Doing a sweep</a> <a href="#guide/now">Now</a>
+    <a href="#guide/accuracy">Accuracy</a> <a href="#guide/station">Station and data</a> <a href="#guide/limits">Limits of the data</a> <a href="#guide/trouble">If something looks wrong</a> <a href="#guide/words">Words used here</a>
+  </p>
+  <p class="note">Short help is on every tab: hover over a dotted label, or tap it on the tablet. For a button, hold your finger on it.</p>
+</section>
+
+<section class="guide" id="g-start">
+  <h2>TWO MINUTES A DAY</h2>
+  <ol>
+    <li>Open <a href="#picture">Big picture</a> and read the large text at the top. It tells you which bands have been worth trying lately.</li>
+    <li>In the chart below it, find the column with the yellow mark. That is the current hour. Bright squares are the bands to try first.</li>
+    <li>If you have ten minutes at the radio, open <a href="#sweeps">Sweeps</a> and look for a suggestion that says <b>Now</b>.</li>
+  </ol>
+  <p>Ratings and history are a guide, not a verdict. Check the bands anyway: the ionosphere does unexpected things sometimes.</p>
+</section>
+
+<section class="guide" id="g-picture">
+  <h2>BIG PICTURE</h2>
+  <p>What the bands have been doing over the last 7, 14 or 30 days. It describes the past; it is not a forecast. Fixed rules write the sentences from the same numbers as the charts.</p>
+  <h3>What the words mean</h3>
+  <div class="table-wrap"><table>
+    <tr><th>The page says</th><th>DX was heard in</th></tr>
+    <tr><td>Nearly all day</td><td>80% or more of the quarter hours</td></tr>
+    <tr><td>Part of the time</td><td>30% to 80%</td></tr>
+    <tr><td>Mostly closed</td><td>less than 30%</td></tr>
+  </table></div>
+  <p><b>"DX was heard"</b> means that two or more of the five grids around you each heard at least three stations beyond 4,000 km. Nearly all of that is FT8, so SSB has its own line, taken from your sweeps.</p>
+  <p><b>"By day"</b> means the hours well clear of sunrise and sunset. In December that is 9 AM to 4 PM.</p>
+  <h3>How far to trust a statement</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Label</th><th>What is behind it</th></tr>
+    <tr><td class="good">Strong evidence</td><td class="wrap">At least five days and 100 quarter hours for every band named</td></tr>
+    <tr><td>Moderate evidence</td><td class="wrap">At least three days and 40 quarter hours, or five of your own checks on every band named</td></tr>
+    <tr><td class="fair">Thin evidence</td><td class="wrap">Less than that. Treat it as a hint</td></tr>
+  </table></div>
+  <h3>The band-by-hour chart</h3>
+  <ul>
+    <li>Each row is a band and each column an hour, in local time. The brighter the square, the more often DX was heard.</li>
+    <li>A dashed square means too little data. It does not mean the band was dead.</li>
+    <li>Dots are your SSB sweeps: green when you heard DX, white when you checked and heard none.</li>
+    <li>Point at a square, or tap it, for its numbers.</li>
+  </ul>
+  <p><b>What changed</b> compares this period with the one just before it. Its chart appears only when a band moved by 15 points or more.</p>
+</section>
+
+<section class="guide" id="g-sweep">
+  <h2>DOING A SWEEP</h2>
+  <p>A sweep is a quick check of several bands, first on FT8 and then on SSB. Listening is enough; you don't have to work anyone.</p>
+  <h3>Before you start</h3>
+  <ul>
+    <li><b>Antenna:</b> check that the form shows the one you are using. Only EFHW sweeps are used to tune PropMon.</li>
+    <li><b>Suggestion:</b> if one says <b>Now</b>, tap <b>Start this sweep</b>. Its bands move to the top of the form and light up. You can log other bands in the same sweep; only the lit ones count toward the suggestion.</li>
+    <li>No suggestion? Just fill in the form. Those sweeps matter as much, because they show ordinary days.</li>
+  </ul>
+  <h3>Step by step</h3>
+  <ol>
+    <li><b>FT8.</b> Watch 4 to 6 cycles on each band, about 8 if the band is marginal. Pick an activity level for North America and one for DX. The result fills itself in.</li>
+    <li><b>Regions.</b> Open <b>Regions heard</b>. Tap a region once for heard, twice for worked, a third time to clear it. A best guess is fine.</li>
+    <li><b>Save sweep.</b> The form clears. If you started from a suggestion, the bands you saved for it get a tick.</li>
+    <li><b>SSB.</b> Tap SSB and scroll through the phone segment of each band. Pick what you heard, and how busy it was.</li>
+    <li>If FT8 showed <b>nothing at all</b> on a band, don't check SSB. Choose <b>Skipped, no FT8 activity</b>. If FT8 showed North America, do check SSB.</li>
+    <li><b>Save sweep</b> again.</li>
+  </ol>
+  <h3>Activity levels</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Level</th><th>FT8, North America: decodes per cycle</th><th>FT8, DX: different stations in the sweep</th><th>SSB</th></tr>
+    <tr><td>None</td><td>0</td><td>0</td><td>Nothing heard</td></tr>
+    <tr><td>Light</td><td>1–5</td><td>1–2</td><td>A few stations, long gaps</td></tr>
+    <tr><td>Moderate</td><td>6–20</td><td>3–5</td><td>Steady activity</td></tr>
+    <tr><td>Heavy</td><td>More than 20</td><td>6 or more</td><td>Band full, or pileups</td></tr>
+  </table></div>
+  <h3>Judgment calls</h3>
+  <ul>
+    <li>One weak DX decode on FT8 counts as DX. Add a note if you like.</li>
+    <li>On SSB, if you are not sure that a station was DX, don't count it.</li>
+    <li>If a contest is running, tick <b>Contest on</b>. It isn't offered on 30m, 17m and 12m, which have no contests.</li>
+    <li>If FT8 is silent on a band that should be open, check the rig and WSJT-X before you log it.</li>
+    <li>Leave a band empty if you didn't check it.</li>
+  </ul>
+  <h3>Logging later, and fixing mistakes</h3>
+  <p>To log an earlier sweep, change the time before you save. To correct an entry, delete it in the table below the form (tap <b>Delete</b>, then <b>Sure?</b>) and log it again with the right time.</p>
+  <h3>Which sweeps help most</h3>
+  <p>20m and up, by day, where solar flux matters most. 30m, 40m and 80m are steadier, so check those during storms, around dawn and dusk, and now and then late at night. A suggestion rests once it has enough sweeps, so an empty box is good news.</p>
+</section>
+
+<section class="guide" id="g-now">
+  <h2>NOW</h2>
+  <p><b>Sources</b> shows whether each data source answered the last time. A green dot is fine. A red triangle means that part is missing for now.</p>
+  <p><b>The chart</b> has one row for each band and one column for each quarter hour. The strip on top is PropMon's rating, and the thin strip under it is HamQSL's. The bars show how many stations were heard in your own grid. If PropMon is right, tall DX bars sit under good and fair, and few sit under poor.</p>
+  <p>Compare a band with itself over several days, not with other bands: each row has its own scale. Weekends and contests raise the bars.</p>
+</section>
+
+<section class="guide" id="g-accuracy">
+  <h2>ACCURACY</h2>
+  <h3>The rating scale</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Rating</th><th>What you should hear</th></tr>
+    <tr><td class="good">GOOD</td><td>DX on SSB</td></tr>
+    <tr><td class="fair">FAIR</td><td>DX on FT8 only, or North America only on SSB</td></tr>
+    <tr><td class="poor">POOR</td><td>North America only, or nothing, even on FT8</td></tr>
+  </table></div>
+  <h3>The four tables</h3>
+  <ul>
+    <li><b>How well does each rating match?</b> Read across a band. DX should be more common under Good than Fair, and under Fair than Poor.</li>
+    <li><b>PropMon and HamQSL against your sweeps.</b> Both ratings judged by the same EFHW sweeps. <b>Too low</b> means the band was better than its rating. A full check needs FT8 and SSB on a band within 45 minutes, unless SSB alone settles it.</li>
+    <li><b>Where PropMon and the air disagree.</b> The higher the share, the more often PropMon was off while it gave that rating. Day is kept apart from dusk to dawn.</li>
+    <li><b>Condition windows.</b> Periods marked for the reviews. A green dot means that it is still going on.</li>
+  </ul>
+  <h3>The conditions being watched</h3>
+  <div class="table-wrap"><table data-live="rules"></table></div>
+  <p>None of this changes PropMon by itself. The tables are evidence for the reviews, and you decide on every change to the ratings.</p>
+</section>
+
+<section class="guide" id="g-station">
+  <h2>STATION AND DATA</h2>
+  <ul>
+    <li><b>Station log:</b> add a line whenever an antenna, amplifier or receiver changes, or something is out of service. Use the date it took effect. Without it, a new antenna can look like better propagation.</li>
+    <li><b>Data:</b> how complete the last week is. Incomplete quarter hours are left out of the comparisons.</li>
+    <li><b>Receivers reporting:</b> how many stations were listening in each grid. More receivers make stronger evidence.</li>
+    <li><b>CSV export:</b> everything recorded, in one file. Export one before each redeploy, as an extra copy.</li>
+  </ul>
+</section>
+
+<section class="guide" id="g-limits">
+  <h2>LIMITS OF THE DATA</h2>
+  <ul>
+    <li><b>It covers your area only:</b> grid EM83 and four grids around it. It says little about conditions elsewhere.</li>
+    <li><b>It depends on who is on the air.</b> A band can be open with nobody calling. That is most likely for regions with few FT8 stations, such as Central and South Asia.</li>
+    <li><b>FT8 hears far weaker signals than SSB.</b> DX on FT8 does not promise DX on phone. Only your sweeps show that.</li>
+    <li><b>History is short.</b> The query for your own grid began on November 7, 2026, the feed for nearby grids on December 13, and the counts by region on December 22.</li>
+  </ul>
+  <h3>The regions</h3>
+  <p>The same list is used for your sweeps and for the automatic counts.</p>
+  <div class="table-wrap"><table data-live="regions"></table></div>
+</section>
+
+<section class="guide" id="g-trouble">
+  <h2>IF SOMETHING LOOKS WRONG</h2>
+  <div class="table-wrap"><table>
+    <tr><th>What you see</th><th>What to do</th></tr>
+    <tr><td class="wrap">"Recording is late" at the top</td><td class="wrap">Wait one quarter hour. If it stays, check the <span class="mono">proprecorder</span> stack in Portainer. Uptime Kuma should also show it.</td></tr>
+    <tr><td class="wrap">A red triangle by the live feed</td><td class="wrap">The recorder reconnects by itself. The rest keeps recording meanwhile.</td></tr>
+    <tr><td class="wrap">"Not saved: the recorder is not answering"</td><td class="wrap">Your entries are still in the form. Leave the page open and save again in a minute.</td></tr>
+    <tr><td class="wrap">The page looks old after an update</td><td class="wrap">Press Ctrl+F5. On the tablet, close the tab and open it again.</td></tr>
+    <tr><td class="wrap">No suggested sweeps</td><td class="wrap">Nothing special is needed right now. Any sweep still helps.</td></tr>
+    <tr><td class="wrap">Ratings are missing for a while</td><td class="wrap">PropMon had no usable solar data. The gap is recorded as unavailable, not as poor.</td></tr>
+  </table></div>
+</section>
+
+<section class="guide" id="g-words">
+  <h2>WORDS USED HERE</h2>
+  <dl>
+    <dt>DX</dt><dd>A station 4,000 km away or more. On the Now and Accuracy tabs you can change that distance at the top of the page.</dd>
+    <dt>PropMon</dt><dd>Your own rating engine. It turns solar flux, K index and time of day into GOOD, FAIR or POOR for each band.</dd>
+    <dt>HamQSL</dt><dd>The well-known worldwide band ratings, kept here for comparison.</dd>
+    <dt>PSKReporter</dt><dd>The network where stations report what they decode. Both the query for your grid and the live feed come from it.</dd>
+    <dt>Quarter hour, or slot</dt><dd>The unit of recording. Every 15 minutes the ratings and counts are saved together.</dd>
+    <dt>SFI</dt><dd>Solar flux index. Higher usually helps the higher bands. This page calls 105 and below low, and 150 and above high.</dd>
+    <dt>K index</dt><dd>How disturbed the Earth's magnetic field is, from 0 to 9. From 4 up, this page calls it a storm.</dd>
+    <dt>Window</dt><dd>A stretch of time when a watched condition held.</dd>
+  </dl>
+</section>
