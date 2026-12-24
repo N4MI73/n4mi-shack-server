@@ -515,6 +515,26 @@ class BigPicture(unittest.TestCase):
         self.assertEqual(rec.query_scoreboard(now=now)["all"], {"n": 1, "propmon": {"exact": 1, "high": 0, "low": 0}, "hamqsl": {"exact": 0, "high": 1, "low": 0}})
 
 
+class Guide(unittest.TestCase):
+    """The guide states numbers that live elsewhere in the code; this fails when one of them changes."""
+
+    def test_matches_the_code(self):
+        guide = open(os.path.join(rec.HERE, "guide.html"), encoding="utf-8").read()
+        page = open(os.path.join(rec.HERE, "index.html"), encoding="utf-8").read()
+        self.assertEqual((big.OPEN, big.PARTLY, big.DX_MIN, big.CHANGE, big.PAIR_WITHIN), (0.8, 0.3, 3, 0.15, timedelta(minutes=45)))
+        self.assertEqual([big.evidence([{"n": n, "days": d}]) for n, d in ((100, 5), (99, 5), (40, 3), (39, 9))], ["strong", "moderate", "moderate", "thin"])
+        self.assertIn("act_na: ['0','1–5','6–20','20+'], act_dx: ['0','1–2','3–5','6+']", page)
+        low, high = [next(r for r in rec.SWEEP_RULES["conditions"] if r["id"] == i)["any"][0] for i in ("low-sfi", "high-sfi")]
+        self.assertEqual((low["sfi_max"], high["sfi_min"]), (105, 150))
+        import re
+        for part in re.findall(r'href="#guide/(\w+)"', guide):
+            self.assertIn(f'id="g-{part}"', guide)
+        for tab in re.findall(r'href="#(\w+)"', guide):
+            self.assertIn(f'data-tab="{tab}"', page)
+        self.assertEqual(set(re.findall(r"data-live=\"(\w+)\"", guide)), {"rules", "regions"})
+        self.assertNotIn("<script", guide)
+
+
 class Suggestions(unittest.TestCase):
     RISE, SET = parse("2026-12-22T12:33:00Z"), parse("2026-12-22T22:27:00Z")
 

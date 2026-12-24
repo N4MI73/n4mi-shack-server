@@ -11,7 +11,7 @@ WORKDIR /app
 
 RUN pip install --no-cache-dir paho-mqtt==2.2.0 tzdata
 
-COPY recorder.py feed.py counts.py suggest.py conditions.py bigpicture.py regions.json sweep_rules.json index.html ./
+COPY recorder.py feed.py counts.py suggest.py conditions.py bigpicture.py guide.html regions.json sweep_rules.json index.html ./
 
 ENV PYTHONUNBUFFERED=1
 
